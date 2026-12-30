@@ -1,0 +1,25 @@
+{{template "head" .}}{{template "cred" .}}
+<div class="hero"><h1 class="ptitle">账号 <span class="count">{{len .Accounts}}</span></h1>{{if .Cars}}<button type="button" popovertarget="create">开通账号</button>{{end}}</div>
+<section class="card">{{if .Accounts}}<ul class="accts" id="live-accts" data-live>
+{{range .Accounts}}<li><div class="who1"><b>{{.Name}}</b>{{if .TOTP}}<i>已开两步验证</i>{{end}}</div>
+<ul class="seats">{{range .Seats}}<li><a href="/car/{{.Car.ID}}">{{.Car.Name}}</a>{{if not .Online}}<span class="state bad">车辆离线</span>{{else if not .Has}}<span class="state bad">车上没有这个用户</span>{{else if .User.Reason}}<span class="state bad">{{.User.Reason}}</span>{{else}}<span class="state ok">正常</span>{{end}}
+{{if .Has}}<span>内存 {{human .User.Usage.MemBytes}} / {{.User.Limits.MemMB}} MB</span><span>{{if .User.Expires}}{{.User.Expires}} 到期{{else}}不限期{{end}}</span>{{end}}</li>{{end}}</ul>
+<button type="button" class="quiet" popovertarget="a-{{.Name}}" aria-label="管理 {{.Name}}">管理</button></li>{{end}}</ul>
+{{else}}<div class="empty"><p>还没有账号。{{if .Cars}}点“开通账号”，选一辆车即可。{{else}}先添加一辆车并等它上线。{{end}}</p></div>{{end}}</section>
+<div id="live-strays" data-live>{{if .Strays}}<section class="card"><h2>没有关联账号的用户</h2><p class="hint">这些用户在车上，但不能登录面板。进入车辆页，在“管理”里关联。</p><ul class="seats">{{range .Strays}}<li><b>{{.User.Name}}</b><a href="/car/{{.Car.ID}}">{{.Car.Name}}</a></li>{{end}}</ul></section>{{end}}</div>
+{{$p := .}}{{range .Accounts}}{{$name := .Name}}<div popover id="a-{{.Name}}" class="drawer"><div class="dhead"><h2>{{.Name}}</h2><button class="quiet" type="button" popovertarget="a-{{.Name}}" popovertargetaction="hide">关闭</button></div>
+<h3>车位</h3><ul class="seats">{{range .Seats}}<li><a href="/car/{{.Car.ID}}">{{.Car.Name}}</a>{{if and .Online .Has (not .User.Reason)}}<a class="end" href="/tty/{{.Car.ID}}/{{$name}}" target="_blank" rel="noopener">终端</a>{{end}}</li>{{end}}</ul>
+<p class="hint">单辆车的限额和到期日在车辆页修改。</p>
+<form method="post" action="/action" class="actions"><input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="from" value="accounts"><input type="hidden" name="name" value="{{.Name}}">
+<button class="quiet" name="op" value="reset">重置密码</button>{{if .TOTP}}<button class="quiet" name="op" value="totp_reset">关闭两步验证</button>{{end}}
+{{if .Active}}<button class="quiet" name="op" value="suspend">在所有车停用</button>{{end}}{{if .Halts}}<button name="op" value="resume">在所有车恢复</button>{{end}}</form>
+{{if .Free}}<form method="post" action="/action" class="stack sect"><input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="from" value="accounts"><input type="hidden" name="op" value="create"><input type="hidden" name="existing" value="1"><input type="hidden" name="name" value="{{.Name}}">
+<h3>加一个车位</h3><label>车辆<select name="car" required>{{range .Free}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+{{template "limits" $p.DefaultLimits}}<label>到期日<input type="date" name="expires" value="{{$p.DefaultExpiry}}"><small>留空为不限</small></label><button>加车位</button></form>{{end}}
+<form method="post" action="/action" class="stack danger"><input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="from" value="accounts"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="op" value="delete">
+<h3>删除账号</h3><p>ta 在所有车上的账号和文件会一起删除，无法恢复。有车离线时不能删除。</p><label>输入 {{.Name}} 确认<input name="confirm" autocomplete="off" autocapitalize="none" required></label><button>删除账号和所有文件</button></form></div>{{end}}
+{{if .Cars}}<div popover id="create" class="drawer"><div class="dhead"><h2>开通账号</h2><button class="quiet" type="button" popovertarget="create" popovertargetaction="hide">关闭</button></div>
+<form method="post" action="/action" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="from" value="accounts"><input type="hidden" name="op" value="create">
+<label>车辆<select name="car" required>{{range .Cars}}<option value="{{.ID}}">{{.Name}}（已售 {{.SumMem}} / {{.Host.PoolMB}} MB）</option>{{end}}</select><small>只列出在线的车</small></label>
+<label>用户名<input name="name" pattern="[a-z][a-z0-9]{2,15}" title="3–16 位小写字母或数字，字母开头" autocomplete="off" autocapitalize="none" required><small>3–16 位小写字母或数字，字母开头。已有账号请在“管理”里加车位</small></label>
+{{template "limits" .DefaultLimits}}<label>到期日<input type="date" name="expires" value="{{.DefaultExpiry}}"><small>留空为不限</small></label><button>开通账号</button></form></div>{{end}}{{template "foot" .}}

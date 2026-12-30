@@ -1,0 +1,22 @@
+{{define "head"}}<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} · 拼车面板</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head><body{{with .LiveURL}} data-live-url="{{.}}"{{end}}>
+{{if .User}}<header class="top"><div class="wrap"><a class="home" href="/"><img src="/icon.svg" alt="" width="28" height="28"><b>拼车面板</b></a>{{if .Admin}}<nav class="tabs"><a href="/"{{if eq .Nav "cars"}} aria-current="page"{{end}}>车辆</a><a href="/accounts"{{if eq .Nav "accounts"}} aria-current="page"{{end}}>账号</a></nav>{{end}}<span class="who">{{.User}}</span>
+<a class="btn quiet" href="/security">账号安全</a>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="quiet">退出</button></form></div></header>{{end}}
+<main class="{{if .Login}}gate{{else}}wrap{{end}}">
+{{if and .Err (not .Login)}}<p class="note bad" role="alert">{{.Err}}</p>{{end}}{{if .Msg}}<p class="note ok" role="status">{{.Msg}}</p>{{end}}{{end}}
+{{define "foot"}}</main></body></html>{{end}}
+{{define "cred"}}{{with .Cred}}<section class="card cred"><h2>{{.Title}}</h2><p>{{.Note}}</p><div class="copy"><pre id="cred">{{.Text}}</pre><button type="button" class="quiet" data-copy="cred">复制</button></div></section>{{end}}{{end}}
+{{define "state"}}{{if .Online}}<span class="state ok">在线</span>{{else if .Joined}}<span class="state bad">离线{{with .Seen}}，{{.}}还在线{{end}}</span>{{else}}<span class="state">等待接入</span>{{end}}{{end}}
+{{define "bar"}}<svg class="bar {{.Level}}" role="img" aria-label="已用 {{.Pct}}%"><rect class="track" width="100%" height="100%" rx="4"/><rect class="fill" width="{{.Width}}" height="100%" rx="4"/></svg>{{end}}
+{{define "event"}}<li><time>{{.Time}}</time> {{with .Proc}}<b>{{.}}</b> {{end}}{{.Reason}}{{if .MB}}（{{.MB}} MB）{{end}}</li>{{end}}
+{{define "limits"}}
+<fieldset><legend>内存与处理器</legend>
+<label>内存<span class="unit" data-u="MB"><input type="number" name="mem" min="32" value="{{.MemMB}}" required></span></label>
+<label>进程数<input type="number" name="tasks" min="16" value="{{.Tasks}}" required></label>
+<label>CPU 权重<input type="number" name="weight" min="1" max="10000" value="{{.CPUWeight}}" required><small>争抢时按比例分</small></label>
+<label>CPU 上限<span class="unit" data-u="%"><input type="number" name="quota" min="0" value="{{.CPUQuota}}" required></span><small>0 为不限</small></label></fieldset>
+<fieldset><legend>磁盘与网络</legend>
+<label>磁盘空间<span class="unit" data-u="MB"><input type="number" name="disk" min="50" value="{{.DiskMB}}" required></span></label>
+<label>磁盘读写<span class="unit" data-u="MB/s"><input type="number" name="io" min="0" value="{{.IOMB}}" required></span><small>读、写各自的上限，0 为不限</small></label>
+<label>上传速度<span class="unit" data-u="Mbps"><input type="number" name="up" min="0" value="{{.UpMbit}}" required></span><small>0 为不限</small></label>
+<label>每月流量<span class="unit" data-u="GB"><input type="number" name="traffic" min="0" value="{{.TrafficGB}}" required></span><small>双向合计，0 为不限</small></label></fieldset>{{end}}

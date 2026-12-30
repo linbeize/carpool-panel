@@ -1,0 +1,5 @@
+{{template "head" .}}<h1 class="ptitle">我的车位 <span class="count">{{len .Cars}}</span></h1>
+<div class="cars" id="live-cars" data-live>{{range .Cars}}<section class="card carcard{{if not .Online}} off{{end}}"><div class="hero"><h2><a href="/car/{{.ID}}">{{.Name}}</a></h2>{{template "state" .}}</div>
+{{range .Users}}{{if .Reason}}<p class="note bad">账号{{.Reason}}</p>{{end}}{{$m := meter .Usage.MemBytes (mib .Limits.MemMB)}}<h3>内存{{with $m.Note}} <em class="{{$m.Level}}">{{.}}</em>{{end}}</h3><p class="big">{{human .Usage.MemBytes}}<span> / {{.Limits.MemMB}} MB</span></p>{{template "bar" $m}}
+<dl class="list"><div><dt>磁盘</dt><dd>{{human (kib .Usage.DiskKB)}} / {{.Limits.DiskMB}} MB</dd></div><div><dt>到期</dt><dd>{{or .Expires "不限"}}</dd></div><div><dt>端口</dt><dd>{{.PortFrom}}–{{.PortTo}}</dd></div></dl>{{else}}<p class="hint">上线后显示用量</p>{{end}}</section>
+{{else}}<section class="card empty"><p>你还没有车位，请联系车主。</p></section>{{end}}</div>{{template "foot" .}}

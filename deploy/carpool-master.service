@@ -1,0 +1,28 @@
+[Unit]
+Description=Carpool panel master
+After=network.target
+
+[Service]
+User=carpool-master
+Group=carpool-master
+ExecStart=/usr/local/sbin/carpool master
+Environment=GOMEMLIMIT=64MiB
+StateDirectory=carpool-master
+StateDirectoryMode=0700
+MemoryMax=128M
+TasksMax=64
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

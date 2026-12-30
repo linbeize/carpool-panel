@@ -1,0 +1,61 @@
+// 网页终端：二进制帧是终端数据，文本帧是窗口大小。
+(() => {
+  const box = document.getElementById('term'), status = document.getElementById('status'), again = document.getElementById('again');
+  const term = new Terminal({ cursorBlink: true, scrollback: 5000, fontSize: 14, fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace',
+    theme: { background: '#0c1418', foreground: '#dce7eb', cursor: '#56b7d0', selectionBackground: '#2f5563' } });
+  const fit = new FitAddon.FitAddon(), enc = new TextEncoder(), ctrl = document.querySelector('[data-k=ctrl]');
+  let ws = null, run = box.dataset.run ? '&run=' + box.dataset.run : '';
+  term.loadAddon(fit);
+  term.open(box);
+  fit.fit();
+  const open = () => ws && ws.readyState === WebSocket.OPEN;
+  const send = (bytes) => { // 大段粘贴分块发送
+    if (!open()) return;
+    for (let i = 0; i < bytes.length; i += 16384) ws.send(bytes.slice(i, i + 16384));
+  };
+  const size = () => { if (open()) ws.send(JSON.stringify({ cols: term.cols, rows: term.rows })); };
+  const connect = () => {
+    again.hidden = true;
+    status.textContent = '正在连接';
+    const me = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${box.dataset.ws}?cols=${term.cols}&rows=${term.rows}${run}`);
+    me.binaryType = 'arraybuffer';
+    me.onmessage = (e) => {
+      if (status.textContent !== '已连接') { status.textContent = '已连接'; size(); }
+      run = ''; // 重新连接时只开终端，不再运行一遍
+      term.write(new Uint8Array(e.data));
+    };
+    me.onclose = (e) => {
+      if (ws !== me) return;
+      status.textContent = '已断开';
+      term.write(`\r\n\x1b[0m\x1b[33m${(e.reason || '连接已断开，请确认登录没有过期').replace(/[\x00-\x1f\x7f]/g, ' ')}\x1b[0m\r\n`);
+      again.hidden = false;
+    };
+  };
+  const setCtrl = (on) => ctrl.setAttribute('aria-pressed', on);
+  term.onData((d) => {
+    if (ctrl.getAttribute('aria-pressed') === 'true' && d.length === 1) {
+      const c = d.toUpperCase().charCodeAt(0);
+      if (c >= 64 && c < 96) d = String.fromCharCode(c & 31);
+      setCtrl(false);
+    }
+    send(enc.encode(d));
+  });
+  term.onBinary((d) => send(Uint8Array.from(d, (c) => c.charCodeAt(0))));
+  term.onResize(size);
+  let timer;
+  new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(() => fit.fit(), 60); }).observe(box);
+  const arrow = (c) => `\x1b${term.modes.applicationCursorKeysMode ? 'O' : '['}${c}`;
+  const keys = { esc: () => '\x1b', tab: () => '\t', int: () => '\x03', up: () => arrow('A'), down: () => arrow('B'), right: () => arrow('C'), left: () => arrow('D') };
+  document.getElementById('keys').addEventListener('pointerdown', (e) => {
+    e.preventDefault(); // 不让按钮抢走焦点，手机键盘保持打开
+  });
+  document.getElementById('keys').addEventListener('click', (e) => {
+    const k = e.target.dataset.k;
+    if (k === 'ctrl') setCtrl(ctrl.getAttribute('aria-pressed') !== 'true');
+    else if (keys[k]) send(enc.encode(keys[k]()));
+    term.focus();
+  });
+  again.addEventListener('click', () => { connect(); term.focus(); });
+  connect();
+  term.focus();
+})();

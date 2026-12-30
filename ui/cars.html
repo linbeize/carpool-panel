@@ -1,0 +1,12 @@
+{{template "head" .}}{{template "cred" .}}
+{{if not .TOTP}}<p class="note tip">这个账号能管理所有车，建议<a href="/security">开启两步验证</a>。</p>{{end}}
+<div class="hero"><h1 class="ptitle">车辆 <span class="count">{{len .Cars}}</span></h1><button type="button" popovertarget="addcar">添加车辆</button></div>
+<div class="cars" id="live-cars" data-live>{{range .Cars}}<section class="card carcard{{if not .Online}} off{{end}}"><div class="hero"><h2><a href="/car/{{.ID}}">{{.Name}}</a></h2>{{template "state" .}}</div>
+{{if .Has}}{{$m := meter .PoolUsed (mib .Host.PoolMB)}}<h3>车友内存池{{with $m.Note}} <em class="{{$m.Level}}">{{.}}</em>{{end}}</h3><p class="big">{{human .PoolUsed}}<span> / {{.Host.PoolMB}} MB</span></p>{{template "bar" $m}}
+<dl class="list"><div><dt>车友</dt><dd>{{len .Users}} 人，已售 {{.SumMem}} MB</dd></div><div><dt>整机可用内存</dt><dd>{{.Host.MemAvailMB}} / {{.Host.MemTotalMB}} MB</dd></div><div><dt>可用磁盘</dt><dd>{{human (mib .Host.DiskFreeMB)}}</dd></div><div><dt>地址</dt><dd>{{.Host.SSHHost}}</dd></div></dl>
+{{range .Host.Warnings}}<p class="note bad">{{.}}</p>{{end}}
+{{else if .Joined}}<p class="hint">{{if .Online}}正在读取数据{{else}}上线后显示用量{{end}}</p>{{else}}<p class="hint">在 VPS 上运行接入命令后会自动上线。命令丢了可以进入车辆页重新生成。</p>{{end}}</section>
+{{else}}<section class="card empty"><p>还没有车。点“添加车辆”，在 VPS 上运行生成的命令即可接入。</p></section>{{end}}</div>
+<div popover id="addcar" class="drawer"><div class="dhead"><h2>添加车辆</h2><button class="quiet" type="button" popovertarget="addcar" popovertargetaction="hide">关闭</button></div>
+<form method="post" action="/action" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="op" value="addcar">
+<label>车名<input name="carname" maxlength="24" autocomplete="off" required><small>车友也会看到，例如“香港 1 号”</small></label><button>生成接入命令</button></form></div>{{template "foot" .}}

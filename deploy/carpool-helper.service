@@ -1,0 +1,19 @@
+[Unit]
+Description=Carpool panel car agent (privileged)
+After=local-fs.target systemd-logind.service network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/sbin/carpool helper
+OOMScoreAdjust=-500
+Environment=GOMEMLIMIT=24MiB GOGC=50
+RuntimeDirectory=carpool
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+StateDirectory=carpool
+StateDirectoryMode=0700
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+{{template "head" .}}<div class="brand">{{with .LogoArt}}{{.}}{{else}}{{with .Logo}}<pre class="logo" aria-hidden="true">{{.}}</pre>{{end}}{{end}}
+<svg class="seatmap" viewBox="0 0 520 200" aria-hidden="true"><g><rect x="0" y="0" width="92" height="92" rx="20"/><rect class="on" x="107" y="0" width="92" height="92" rx="20"/><rect x="214" y="0" width="92" height="92" rx="20"/><rect x="321" y="0" width="92" height="92" rx="20"/><rect class="on" x="428" y="0" width="92" height="92" rx="20"/><rect class="on" x="0" y="107" width="92" height="92" rx="20"/><rect class="on" x="107" y="107" width="92" height="92" rx="20"/><rect x="214" y="107" width="92" height="92" rx="20"/><rect class="on" x="321" y="107" width="92" height="92" rx="20"/><rect x="428" y="107" width="92" height="92" rx="20"/></g></svg></div>
+<section class="login">{{if .Pending}}<h1>输入验证码</h1><p class="lead">账号 <b>{{.LoginName}}</b> 开启了两步验证</p>
+<form method="post" action="/login" class="stack"><input type="hidden" name="pending" value="{{.Pending}}">
+{{with .Err}}<p class="note bad" id="err" role="alert">{{.}}</p>{{end}}
+<label>6 位验证码<input class="otp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" title="6 位数字" required autofocus data-otp{{if .Err}} aria-invalid="true" aria-describedby="err"{{end}}><small>打开验证器 App 查看，填满后自动登录</small></label>
+<button data-busy="正在登录">登录</button></form><p class="alt"><a href="/login">换个账号登录</a></p>
+{{else}}<h1>登录拼车面板</h1><form method="post" action="/login" class="stack">
+{{with .Err}}<p class="note bad" id="err" role="alert">{{.}}</p>{{end}}
+<label>用户名<input name="name" value="{{.LoginName}}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required{{if not .LoginName}} autofocus{{end}}{{if .Err}} aria-describedby="err"{{end}}></label>
+<div><label for="pw">密码</label><span class="reveal"><input type="password" id="pw" name="password" autocomplete="current-password" required{{if .LoginName}} autofocus{{end}}{{if .Err}} aria-describedby="err"{{end}}><button type="button" class="quiet" data-reveal="pw" aria-pressed="false" aria-label="显示密码" hidden>显示</button></span><small id="caps" role="status"></small></div>
+<button data-busy="正在登录">登录</button></form><p class="alt">忘记密码请联系车主重置。</p>{{end}}</section>{{template "foot" .}}

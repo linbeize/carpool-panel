@@ -1,0 +1,15 @@
+{{template "head" .}}<h1 class="ptitle">账号安全</h1><div class="cols"><section class="card"><h2>修改密码</h2>
+<form method="post" action="/action" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="op" value="chpass">
+<label>当前密码<input type="password" name="old" autocomplete="current-password" required></label>
+<label>新密码<input type="password" name="password" minlength="10" maxlength="72" autocomplete="new-password" required><small>至少 10 位{{if not .Admin}}，所有车的 SSH 密码会一起修改{{end}}</small></label>
+<button>修改密码</button></form></section>
+<section class="card"><h2>两步验证{{if .TOTP}} <span class="state ok">已开启</span>{{end}}</h2>
+{{if .TOTP}}<p>登录时除了密码，还要输入验证器 App 里的 6 位数字。</p>
+<form method="post" action="/action" class="stack danger"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="op" value="totp_off"><h3>关闭两步验证</h3>
+<label>当前密码<input type="password" name="old" autocomplete="current-password" required></label>
+<label>验证码<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label><button>关闭两步验证</button></form>
+{{else}}<p>用验证器 App（Google Authenticator、Microsoft Authenticator、1Password 等）扫描二维码。</p>{{.QR}}
+<h3>不能扫码时手动输入</h3><div class="copy"><pre id="totp">{{.NewTOTP}}</pre><button type="button" class="quiet" data-copy="totp">复制</button></div>
+<form method="post" action="/action" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="op" value="totp_on">
+<label>当前密码<input type="password" name="old" autocomplete="current-password" required></label>
+<label>App 显示的验证码<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required></label><button>开启两步验证</button></form>{{end}}</section></div>{{template "foot" .}}

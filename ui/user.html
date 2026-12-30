@@ -1,0 +1,24 @@
+{{template "head" .}}<nav class="crumb"><a href="/">我的车位</a></nav><div class="hero"><h1 class="ptitle">{{.Car.Name}}</h1>{{if and .Car.Online .Me.Name (not .Me.Reason)}}<a class="btn" href="/tty/{{.Car.ID}}/{{.User}}" target="_blank" rel="noopener">打开终端</a>{{end}}</div>
+<div id="live-car" data-live>{{if not .Car.Online}}<p class="note bad">车辆离线{{with .Car.Seen}}，最后在线：{{.}}{{end}}。面板暂时连不上这台 VPS。{{if .Car.Has}}下面是离线前的数据。{{end}}</p>{{end}}</div>
+{{with .Me}}{{if .Name}}
+<div id="live-me" data-live>
+{{if .Reason}}<p class="note bad">账号{{.Reason}}，请联系车主。</p>{{end}}
+<section class="card"><div class="hero"><h2>我的用量</h2><p class="sold">{{if .Expires}}{{.Expires}} 到期{{with daysLeft .Expires}}，剩 {{.}} 天{{end}}{{else}}不限期{{end}}</p></div>
+<div class="quota">
+{{$m := meter .Usage.MemBytes (mib .Limits.MemMB)}}<div><h3>内存{{with $m.Note}} <em class="{{$m.Level}}">{{.}}</em>{{end}}</h3><p class="big">{{human .Usage.MemBytes}}<span> / {{.Limits.MemMB}} MB</span></p>{{template "bar" $m}}<small>{{if .Usage.MemSwap}}已压缩 {{human .Usage.MemSwap}}，{{end}}可回收缓存 {{human .Usage.MemCache}}</small></div>
+{{$d := meter (kib .Usage.DiskKB) (mib .Limits.DiskMB)}}<div><h3>磁盘{{with $d.Note}} <em class="{{$d.Level}}">{{.}}</em>{{end}}</h3><p class="big">{{human (kib .Usage.DiskKB)}}<span> / {{.Limits.DiskMB}} MB</span></p>{{template "bar" $d}}<small>{{if .Limits.IOMB}}读写各限 {{.Limits.IOMB}} MB/s{{else}}读写不限速{{end}}</small></div>
+{{$t := meter (sum .RxBytes .TxBytes) (gib .Limits.TrafficGB)}}<div><h3>本月流量{{with $t.Note}} <em class="{{$t.Level}}">{{.}}</em>{{end}}</h3><p class="big">{{human (sum .RxBytes .TxBytes)}}<span>{{if .Limits.TrafficGB}} / {{.Limits.TrafficGB}} GB{{else}} 不限量{{end}}</span></p>{{template "bar" $t}}<small>{{if .Limits.UpMbit}}上传限 {{.Limits.UpMbit}} Mbps{{else}}上传不限速{{end}}</small></div>
+{{$p := meter .Usage.Tasks (u64 .Limits.Tasks)}}<div><h3>进程{{with $p.Note}} <em class="{{$p.Level}}">{{.}}</em>{{end}}</h3><p class="big">{{.Usage.Tasks}}<span> / {{.Limits.Tasks}}</span></p>{{template "bar" $p}}<small>CPU {{printf "%.1f" .Usage.CPUPct}}%{{if .Limits.CPUQuota}}，上限 {{.Limits.CPUQuota}}%{{end}}</small></div></div></section>
+{{if .Events}}<section class="card"><h2>内存超限记录</h2><ul class="events">{{range .Events}}{{template "event" .}}{{end}}</ul><p class="hint">被结束的程序不会自动重启，可以在下面重启你的进程。</p></section>{{end}}</div>
+<div class="cols"><section class="card"><h2>连接信息</h2>
+<h3>SSH</h3><div class="copy"><pre id="ssh">ssh -p {{$.Car.Host.SSHPort}} {{.Name}}@{{$.Car.Host.SSHHost}}</pre><button type="button" class="quiet" data-copy="ssh">复制</button></div>
+{{if .IPv6}}<h3>你的独立 IPv6</h3><div class="copy"><pre id="v6">{{.IPv6}}</pre><button type="button" class="quiet" data-copy="v6">复制</button></div>{{end}}
+<h3>可用端口</h3><p class="port">{{.PortFrom}}–{{.PortTo}}</p><p class="hint">你的程序只能监听这些端口，其他端口会被拒绝。</p>
+{{if and $.Car.Online (not .Reason)}}<h2 class="gap">应用</h2><ul class="apps"><li><div><b>3x-ui</b><p>代理管理面板。装在你自己的账号里，约占 150 MB 磁盘，内存建议至少 96 MB{{if lt .Limits.MemMB 96}}，你现在是 {{.Limits.MemMB}} MB{{end}}。</p></div><a class="btn quiet" href="/tty/{{$.Car.ID}}/{{.Name}}?run=3xui" target="_blank" rel="noopener">安装或管理</a></li>
+<li><div><b>端口转发</b><p>用 realm 把你的端口转到别的机器，支持 TCP、UDP、多目标分摊和加密隧道。</p></div><a class="btn quiet" href="/tty/{{$.Car.ID}}/{{.Name}}?run=zf" target="_blank" rel="noopener">设置转发</a></li></ul>
+<p class="hint">也可以在 SSH 里输入 <code>3xui</code> 或 <code>zf</code>。</p>{{end}}</section>
+{{if and $.Car.Online (not .Reason)}}<section class="card"><h2>进程</h2><p>想开机自动运行程序，把启动命令写进 <code>~/autostart.sh</code>。</p>
+<form method="post" action="/action"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="car" value="{{$.Car.ID}}"><button name="op" value="restart">重启我的进程</button></form><p class="hint">会断开 SSH、结束你的全部进程，再运行 autostart.sh。</p>
+<h2 class="gap">SSH 公钥</h2><form method="post" action="/action" class="stack"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="car" value="{{$.Car.ID}}"><input type="hidden" name="op" value="setkeys">
+<label>每行一个<textarea name="keys" rows="4" spellcheck="false">{{$.Keys}}</textarea></label><button>保存公钥</button></form></section>{{end}}</div>
+{{else}}{{if $.Car.Online}}<section class="card empty"><p>这台 VPS 上暂时没有你的账号，请联系车主。</p></section>{{end}}{{end}}{{end}}{{template "foot" .}}
