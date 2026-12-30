@@ -220,7 +220,7 @@ func (h *Helper) firewallRules() string {
 	}
 	b.WriteString(" }\n")
 	b.WriteString(chains.String())
-	v6Chains, v6Jump := h.v6Rules(lo, hi)
+	v6Chains, v6Jump := h.v6Rules()
 	b.WriteString(v6Chains)
 	// 本机回环：只允许 DNS 和车友端口段，挡住只监听 127.0.0.1 的管理接口。
 	fmt.Fprintf(&b, ` chain loopback {
@@ -231,18 +231,20 @@ func (h *Helper) firewallRules() string {
   accept
  }
  # 只听 127.0.0.1 的端口通常没有密码（例如 Xray 的 API），所以只能连自己的。
+ # 新建 TCP 必须先拦，避免用自己的端口当源端口绕过。
  chain own {
   meta skuid . th dport @ports accept
-  meta skuid . th sport @ports accept
   th dport 53 accept
   tcp flags & (syn | ack) == syn reject with tcp reset
+  meta skuid . tcp sport @ports accept
+  meta skuid . udp sport @ports udp dport 32768-60999 udp dport != %d-%d accept
   meta l4proto udp drop
   accept
  }
  chain users {
   oifname "lo" goto loopback
   tcp dport 25 reject with tcp reset
-`, lo, hi, lo, hi, lo, hi)
+`, lo, hi, lo, hi, lo, hi, lo, hi)
 	b.WriteString(v6Jump)
 	if vmap.Len() > 0 {
 		fmt.Fprintf(&b, "  meta skuid vmap { %s }\n", vmap.String())
@@ -552,11 +554,8 @@ func hostInfo() Host {
 			h.SwapUsedMB = h.SwapMB - n/1024
 		}
 	}
-	if b, err := os.ReadFile("/sys/block/zram0/mm_stat"); err == nil {
-		if f := strings.Fields(string(b)); len(f) > 2 {
-			n, _ := strconv.Atoi(f[2])
-			h.ZramRealMB = n >> 20
-		}
+	if real, _ := zramStats(); real > 0 {
+		h.ZramRealMB = int(real >> 20)
 	}
 	if b, err := os.ReadFile("/proc/loadavg"); err == nil {
 		h.Load = strings.Join(strings.Fields(string(b))[:3], " ")

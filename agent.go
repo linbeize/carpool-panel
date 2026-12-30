@@ -51,7 +51,7 @@ func join(url, code string) error {
 	return nil
 }
 
-func (h *Helper) runAgent() {
+func (h *Helper) runAgent(ctx context.Context) {
 	b, err := os.ReadFile(h.cfg.AgentKey)
 	if err != nil || h.cfg.PanelURL == "" {
 		log.Print("尚未接入主控，只在本机执行限额")
@@ -59,13 +59,23 @@ func (h *Helper) runAgent() {
 	}
 	key, wait := strings.TrimSpace(string(b)), time.Second
 	for {
+		if ctx.Err() != nil {
+			return
+		}
 		start := time.Now()
-		err := h.agentOnce(key)
+		err := h.agentOnce(ctx, key)
+		if ctx.Err() != nil {
+			return
+		}
 		if time.Since(start) > time.Minute {
 			wait = time.Second
 		}
 		log.Printf("与主控的连接断开，%v 后重连: %v", wait, err)
-		time.Sleep(wait)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
 		wait = min(wait*2, 15*time.Second)
 	}
 }
@@ -84,7 +94,7 @@ func (h *Helper) dial(path, key string) (*websocket.Conn, error) {
 	return ws, nil
 }
 
-func (h *Helper) agentOnce(key string) error {
+func (h *Helper) agentOnce(parent context.Context, key string) error {
 	ws, err := h.dial("/api/agent", key)
 	if err != nil {
 		return err
@@ -102,6 +112,13 @@ func (h *Helper) agentOnce(key string) error {
 	}
 	stop := make(chan struct{})
 	defer close(stop)
+	go func() {
+		select {
+		case <-parent.Done():
+			ws.Close(websocket.StatusGoingAway, "车辆停止")
+		case <-stop:
+		}
+	}()
 	go func() { // 心跳独立进行，不受正在执行的操作影响
 		t := time.NewTicker(beatEvery)
 		defer t.Stop()
@@ -117,7 +134,7 @@ func (h *Helper) agentOnce(key string) error {
 	go status()
 	slots := make(chan struct{}, 8)
 	for {
-		ctx, cancel := context.WithTimeout(context.Background(), beatLost)
+		ctx, cancel := context.WithTimeout(parent, beatLost)
 		var f frame
 		err := wsjson.Read(ctx, ws, &f)
 		cancel()

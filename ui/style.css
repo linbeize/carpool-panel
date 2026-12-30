@@ -1,6 +1,6 @@
 :root{color-scheme:light dark;--bg:#edf1f3;--card:#fff;--ink:#14242c;--dim:#55676f;--line:#d6dfe3;--field:#8499a2;--track:#dfe7ea;--main:#0b6680;--hover:#084f63;--on:#fff;--ok:#1b7a4b;--warn:#8a5a00;--bad:#b3372b;--warnfill:#d08a12;--badfill:#c94435;--shade:#14242c52}
 @media(prefers-color-scheme:dark){:root{--bg:#0f191e;--card:#17242b;--ink:#e4edf0;--dim:#9bb0b9;--line:#2b3c45;--field:#5d7680;--track:#2a3b44;--main:#56b7d0;--hover:#7fcbe0;--on:#0b1d24;--ok:#6fcf9b;--warn:#e9b658;--bad:#f2948a;--warnfill:#dba03a;--badfill:#e36d60;--shade:#000a}}
-*{box-sizing:border-box}
+*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
 .wrap{max-width:1080px;margin:auto;padding:0 20px}main.wrap{padding-block:24px 64px}
 h1,h2,h3,p,dl,dd,ul{margin:0}h2{font-size:1.125rem;line-height:1.4}h3{font-size:.875rem;font-weight:600;color:var(--dim)}
@@ -30,6 +30,8 @@ button{min-height:44px;padding:9px 18px;font:inherit;font-weight:600;border:1px 
 fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}legend{font-weight:600;padding:0;margin-bottom:10px}
 .list>div{display:flex;justify-content:space-between;gap:16px;padding:7px 0}.list dt{font-size:.9375rem}.list dd{text-align:right;overflow-wrap:anywhere}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 24px}.drawer h3{margin-top:16px}
+.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.filter{width:190px;min-height:40px;margin:0;padding:6px 12px;font-size:.875rem}
+.quick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.quick button{min-height:32px;padding:4px 10px;font-size:.8125rem}.quick small{margin-left:auto}
 .events{list-style:none;padding:0;font-size:.9375rem}.events li{padding:8px 0;border-top:1px solid var(--line)}.events li:first-child{border:0}.events time{color:var(--dim);margin-right:6px}section .events{margin:8px 0}
 .danger{margin-top:32px;padding-top:16px;border-top:1px solid var(--line)}.danger h3{margin:0;color:var(--bad);font-size:1rem}.danger p{font-size:.875rem;color:var(--dim)}.danger button{background:none;color:var(--bad);border-color:var(--bad)}.danger button:hover{background:var(--badfill);color:#fff}
 .note{padding:12px 16px;border-radius:8px;background:var(--card);border:1px solid;margin-bottom:16px;overflow-wrap:anywhere}.note.ok{color:var(--ok)}.note.bad{color:var(--bad)}

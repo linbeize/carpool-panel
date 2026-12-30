@@ -83,4 +83,14 @@ func TestV6Rules(t *testing.T) {
 	if !strings.Contains(r, "chain v20000") || strings.Contains(r, "v20001") {
 		t.Error("未生效的用户不应被限制:", r)
 	}
+	if !strings.Contains(r, "udp sport != 10000-10019 drop") {
+		t.Error("独享 IPv6 UDP 应只放行自己的端口段:", r)
+	}
+	// own 链必须先拦新建 TCP 连接，再按源端口放行回包，防止指定自己端口连别人。
+	own := r[strings.Index(r, "chain own {"):]
+	synIdx := strings.Index(own, "tcp flags & (syn | ack) == syn reject")
+	sportIdx := strings.Index(own, "meta skuid . tcp sport @ports accept")
+	if synIdx < 0 || sportIdx < 0 || synIdx > sportIdx {
+		t.Error("own 链规则顺序可被源端口绕过:", own)
+	}
 }

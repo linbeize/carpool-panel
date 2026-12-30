@@ -47,3 +47,23 @@ func TestStartID(t *testing.T) {
 		t.Error("不完整的内容应返回空")
 	}
 }
+
+func TestPoolTightAndZramStat(t *testing.T) {
+	const m = 1 << 20
+	// 2 位车友各 64M swap、内存池 256M、系统 zram 256M：
+	// 池子用到 240M + 110M swap 时已超过 90% * (256+128)，应触发整机紧张。
+	if !poolTight(memUse{240 * m, 110 * m}, 256, 256*m, 146*m, 100*m, 64*m, 2, 90) {
+		t.Error("人少时内存池与车友 swap 已接近上限，应判为紧张")
+	}
+	if poolTight(memUse{100 * m, 20 * m}, 256, 256*m, 200*m, 100*m, 64*m, 2, 90) {
+		t.Error("宽裕时不应判为紧张")
+	}
+	// zram 撞 mem_limit 后 swapFree 被置 0，可用内存不足应触发。
+	if !poolTight(memUse{100 * m, 0}, 256, 256*m, 0, 20*m, 64*m, 2, 90) {
+		t.Error("低可用内存且无剩余 swap 应判为紧张")
+	}
+	used, lim := parseZramStat("1000 500 120000000 134217728 120000000 0 0 0\n")
+	if used != 120000000 || lim != 134217728 {
+		t.Errorf("mm_stat 解析不对: %d %d", used, lim)
+	}
+}

@@ -1,8 +1,18 @@
 // 每 15 秒刷新标了 data-live 的区域；正在操作的区域不动，表单内容不会丢。
 (() => {
   const url = document.body.dataset.liveUrl;
+  const applyFilters = () => {
+    for (const inp of document.querySelectorAll('[data-filter]')) {
+      const q = inp.value.trim().toLowerCase();
+      for (const item of document.querySelectorAll(inp.dataset.filter)) {
+        item.hidden = !!q && !item.textContent.toLowerCase().includes(q);
+      }
+    }
+  };
+  let busy = false;
   const refresh = async () => {
-    if (document.hidden) return;
+    if (document.hidden || busy) return;
+    busy = true;
     try {
       const r = await fetch(url, { credentials: 'same-origin', headers: { 'X-Live': '1' } });
       if (!r.ok || new URL(r.url).pathname !== url) return;
@@ -11,13 +21,37 @@
         const next = doc.getElementById(el.id);
         if (next && !el.contains(document.activeElement) && el.innerHTML !== next.innerHTML) el.innerHTML = next.innerHTML;
       }
+      applyFilters();
     } catch { /* 网络断开时保留旧数据，下次再试 */ }
+    finally { busy = false; }
   };
   if (url && document.querySelector('[data-live]')) {
     setInterval(refresh, 15000);
     document.addEventListener('visibilitychange', refresh);
   }
+  document.addEventListener('input', (e) => {
+    if (e.target.matches('[data-filter]')) applyFilters();
+  });
   document.addEventListener('click', async (e) => {
+    const ext = e.target.closest('[data-extend]');
+    if (ext) {
+      const inp = ext.closest('div').parentElement.querySelector('input[type="date"]');
+      if (!inp) return;
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      let base = now;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) {
+        const [y, m, d] = inp.value.split('-').map(Number);
+        const cur = new Date(y, m - 1, d);
+        if (cur > now) base = cur;
+      }
+      const day = base.getDate();
+      base.setMonth(base.getMonth() + Number(ext.dataset.extend));
+      if (base.getDate() !== day) base.setDate(0); // 1 月 31 日加一个月是 2 月底，不是 3 月初
+      const pad = (n) => String(n).padStart(2, '0');
+      inp.value = `${base.getFullYear()}-${pad(base.getMonth() + 1)}-${pad(base.getDate())}`;
+      return;
+    }
     const b = e.target.closest('[data-copy]');
     if (!b) return;
     const text = document.getElementById(b.dataset.copy).textContent.trim();

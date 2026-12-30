@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -19,6 +20,10 @@ const (
 	poolGrace     = 4 * time.Second  // 整机超线持续多久才清理
 	hostReserveMB = 30               // 整机可用内存低于此值且 swap 将满，视为紧张
 	keepEvents    = 5
+
+	// Linux amd64/arm64 通用系统调用号（5.3+）。
+	sysPidfdSendSignal = 424
+	sysPidfdOpen       = 434
 )
 
 // Event 是一次内存超限记录，展示给车友看。
@@ -112,11 +117,54 @@ func parseKV(s, key string) uint64 {
 	return 0
 }
 
+// zramStats 汇总所有 zram 设备的压缩后真实内存占用，并判断是否接近 mem_limit 上限。
+func zramStats() (realBytes uint64, tight bool) {
+	paths, _ := filepath.Glob("/sys/block/zram*/mm_stat")
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		used, lim := parseZramStat(string(b))
+		realBytes += used
+		if lim > 0 && used*100 >= lim*90 {
+			tight = true
+		}
+	}
+	return realBytes, tight
+}
+
+// parseZramStat 从 mm_stat 取出 mem_used_total（第 3 列）和 mem_limit（第 4 列）。
+func parseZramStat(s string) (used, limit uint64) {
+	f := strings.Fields(s)
+	if len(f) > 2 {
+		used, _ = strconv.ParseUint(f[2], 10, 64)
+	}
+	if len(f) > 3 {
+		limit, _ = strconv.ParseUint(f[3], 10, 64)
+	}
+	return used, limit
+}
+
 // over 判断是否超过 pct%。额度 = 内存 + 真正还能用到的 swap，
 // 所以 zram 被占满后额度会自动缩小，不会一直卡在满载状态。
 func over(m memUse, maxMem, maxSwap, swapFree uint64, pct int) bool {
 	total := maxMem + min(maxSwap, m.swap+swapFree)
 	return (m.used+m.swap)*100 >= total*uint64(pct)
+}
+
+// poolTight 判断整机内存池是否紧张。整机 swap 额度不超过所有车友可用 swap 之和，
+// 避免人少时整机阈值高到永远不会触发。
+func poolTight(pool memUse, poolMB int, swapTotal, swapFree, avail, userSwap uint64, users, killPct int) bool {
+	const mib = 1 << 20
+	poolSwap := swapTotal
+	if userSwap == 0 {
+		poolSwap = 0
+	} else if users > 0 {
+		poolSwap = min(swapTotal, uint64(users)*userSwap)
+	}
+	return over(pool, uint64(poolMB)*mib, poolSwap, swapFree, killPct) ||
+		(avail < hostReserveMB*mib && swapFree*10 <= swapTotal)
 }
 
 // pickVictim 选出超过保底最多的用户；大家都没超过保底时返回空。
@@ -178,12 +226,14 @@ func killLargest(u *User, last string) (name string, mb int, id string, err erro
 	if best == 0 {
 		return "", 0, "", errors.New("没有可结束的进程")
 	}
-	// 先拿到进程句柄再核对属主，避免 PID 被复用而误杀别人。
-	p, err := os.FindProcess(best)
-	if err != nil {
-		return "", 0, "", err
+	// 先用 pidfd 固定住该进程再核对属主，真正避免 PID 被复用而误杀别人。
+	pidfd, _, errno := syscall.Syscall(sysPidfdOpen, uintptr(best), 0, 0)
+	if errno != 0 && errno != syscall.ENOSYS {
+		return "", 0, "", errors.New("进程已退出")
 	}
-	defer p.Release()
+	if errno == 0 {
+		defer syscall.Close(int(pidfd))
+	}
 	uid, name, kb, err := procStatus(best)
 	id = procID(best)
 	if err != nil || uid != u.UID || id == "" {
@@ -192,7 +242,13 @@ func killLargest(u *User, last string) (name string, mb int, id string, err erro
 	if id == last {
 		return name, int(kb / 1024), id, errStillExiting
 	}
-	return name, int(kb / 1024), id, p.Signal(syscall.SIGKILL)
+	if errno == 0 {
+		if _, _, e := syscall.Syscall6(sysPidfdSendSignal, pidfd, uintptr(syscall.SIGKILL), 0, 0, 0, 0); e != 0 {
+			return name, int(kb / 1024), id, e
+		}
+		return name, int(kb / 1024), id, nil
+	}
+	return name, int(kb / 1024), id, syscall.Kill(best, syscall.SIGKILL)
 }
 
 // procID 用 PID 加启动时间唯一标识一个进程，PID 被复用也不会混淆。
@@ -222,13 +278,17 @@ func (h *Helper) addEvent(u *User, proc string, mb int, reason string) {
 	}
 }
 
-func (h *Helper) reap(u *User, reason string) {
+func (h *Helper) reap(u *User, reason string) error {
 	name, mb, id, err := killLargest(u, h.lastKill[u.Name])
+	if errors.Is(err, errStillExiting) {
+		return err
+	}
 	log.Printf("内存清理 user=%s proc=%s mb=%d reason=%s err=%v", u.Name, name, mb, reason, err)
 	if err == nil {
 		h.lastKill[u.Name] = id
 		h.addEvent(u, name, mb, reason)
 	}
+	return err
 }
 
 type memWatch struct {
@@ -244,6 +304,10 @@ func (h *Helper) checkMemory(w *memWatch, now time.Time) {
 	b, _ := os.ReadFile("/proc/meminfo")
 	info := string(b)
 	swapFree, swapTotal, avail := parseKV(info, "SwapFree")*1024, parseKV(info, "SwapTotal")*1024, parseKV(info, "MemAvailable")*1024
+	if _, zramTight := zramStats(); zramTight {
+		// zram 接近 mem_limit 时会拒绝继续换出，即便逻辑 SwapFree 仍有剩余。
+		swapFree = 0
+	}
 	userSwap := uint64(h.userSwapMB()) * mib
 	use := map[string]memUse{}
 	for name := range w.oomKills {
@@ -252,7 +316,9 @@ func (h *Helper) checkMemory(w *memWatch, now time.Time) {
 			delete(w.userSince, name)
 		}
 	}
-	for _, u := range h.sorted() {
+	us := h.sorted()
+	reaped := false
+	for _, u := range us {
 		m, _ := cgroupMem(userCgroup(u))
 		use[u.Name] = m
 
@@ -271,18 +337,23 @@ func (h *Helper) checkMemory(w *memWatch, now time.Time) {
 		since, ok := w.userSince[u.Name]
 		if !ok {
 			w.userSince[u.Name] = now
-		} else if now.Sub(since) >= userGrace {
-			delete(w.userSince, u.Name)
-			h.reap(u, "超出个人内存额度")
-			w.poolSince = time.Time{} // 等下一轮重新评估整机
-			return
+		} else if !reaped && now.Sub(since) >= userGrace {
+			switch err := h.reap(u, "超出个人内存额度"); {
+			case err == nil:
+				delete(w.userSince, u.Name)
+				reaped = true
+			case !errors.Is(err, errStillExiting): // 没有能结束的进程，过一个宽限期再试，免得刷日志
+				w.userSince[u.Name] = now
+			}
 		}
+	}
+	if reaped {
+		w.poolSince = time.Time{} // 等下一轮重新评估整机
+		return
 	}
 
 	pool, _ := cgroupMem(cgUsers)
-	tight := over(pool, uint64(h.cfg.PoolMB)*mib, swapTotal, swapFree, h.cfg.KillPct) ||
-		(avail < hostReserveMB*mib && swapFree*10 <= swapTotal)
-	if !tight {
+	if !poolTight(pool, h.cfg.PoolMB, swapTotal, swapFree, avail, userSwap, len(us), h.cfg.KillPct) {
 		w.poolSince = time.Time{}
 		return
 	}
@@ -298,9 +369,16 @@ func (h *Helper) checkMemory(w *memWatch, now time.Time) {
 	}
 }
 
-func (h *Helper) watchMemory() {
+func (h *Helper) watchMemory(ctx context.Context) {
 	w := &memWatch{userSince: map[string]time.Time{}, oomKills: map[string]uint64{}}
-	for range time.Tick(checkEvery) {
-		h.checkMemory(w, time.Now())
+	t := time.NewTicker(checkEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			h.checkMemory(w, now)
+		}
 	}
 }

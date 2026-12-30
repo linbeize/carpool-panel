@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"embed"
 	"errors"
@@ -11,10 +12,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -402,7 +405,7 @@ func unsynced(failed []string) string {
 
 var errNoRight = errors.New("没有权限")
 
-// action 处理所有表单。返回值决定之后显示哪个页面。
+// action 处理所有表单，完成后通过 303 重定向回目标页（PRG），避免刷新重复提交。
 func (w *Web) action(rw http.ResponseWriter, r *http.Request, id string, s *session) {
 	op, car, name, admin := r.PostFormValue("op"), r.PostFormValue("car"), r.PostFormValue("name"), s.User == adminName
 	if !admin {
@@ -415,7 +418,9 @@ func (w *Web) action(rw http.ResponseWriter, r *http.Request, id string, s *sess
 		if p.Msg, err = w.selfAction(op, r, id, s); err != nil {
 			p = page{Err: err.Error()}
 		}
-		w.security(rw, s, p)
+		log.Printf("操作 op=%q by=%s from=%s err=%q", op, s.User, w.clientKey(r), fmt.Sprint(err))
+		w.setFlash(s, p)
+		http.Redirect(rw, r, "/security", http.StatusSeeOther)
 		return
 	}
 	w.mu.Lock()
@@ -438,18 +443,19 @@ func (w *Web) action(rw http.ResponseWriter, r *http.Request, id string, s *sess
 	default:
 		err = errNoRight
 	}
+	log.Printf("操作 op=%q by=%s car=%q target=%q from=%s err=%q", op, s.User, car, name, w.clientKey(r), fmt.Sprint(err)) // 表单内容带引号转义，防止换行伪造日志
 	if err != nil {
 		p = page{Err: err.Error()}
 	}
-	if acct {
-		w.accounts(rw, s, p)
-		return
+	w.setFlash(s, p)
+	dest := "/car/" + car
+	switch {
+	case acct:
+		dest = "/accounts"
+	case op == "addcar" || (op == "delcar" && err == nil) || !exists || (!admin && !seat):
+		dest = "/"
 	}
-	if op == "addcar" || op == "delcar" && err == nil || !exists {
-		w.home(rw, r, s, p)
-		return
-	}
-	w.car(rw, r, s, car, p)
+	http.Redirect(rw, r, dest, http.StatusSeeOther)
 }
 
 // selfAction 是修改自己密码和两步验证，都要重新核对当前密码。
@@ -462,7 +468,11 @@ func (w *Web) selfAction(op string, r *http.Request, id string, s *session) (str
 	if op == "chpass" && !passRE.MatchString(pw) {
 		return "", errors.New("新密码须为 10–72 位可见字符")
 	}
-	if !w.verify(s.User, r.PostFormValue("old")) {
+	ok, err := w.verify(r.Context(), s.User, r.PostFormValue("old"))
+	if err != nil {
+		return "", errLoginBusy
+	}
+	if !ok {
 		w.fail(key)
 		return "", errors.New("当前密码不对")
 	}
@@ -531,7 +541,7 @@ func (w *Web) adminAction(op, car, name string, r *http.Request, p *page) error 
 		if c == nil {
 			return errors.New("车辆已被移除")
 		}
-		if hash != "" {
+		if hash != "" && w.st.Accounts[name] == nil {
 			w.st.Accounts[name] = &Account{Hash: hash}
 		}
 		if !slices.Contains(c.Seats, name) {
@@ -559,12 +569,16 @@ func (w *Web) adminAction(op, car, name string, r *http.Request, p *page) error 
 		}
 		w.mu.Lock()
 		defer w.mu.Unlock()
-		for id, c := range w.st.Cars {
-			if c.Name == n && id != car {
+		c := w.st.Cars[car]
+		if c == nil {
+			return errors.New("车辆不存在")
+		}
+		for id, other := range w.st.Cars {
+			if other.Name == n && id != car {
 				return errors.New("已有同名车辆")
 			}
 		}
-		w.st.Cars[car].Name, p.Msg = n, "已改名"
+		c.Name, p.Msg = n, "已改名"
 		return w.save()
 	case "delcar":
 		if r.PostFormValue("confirm") != carName {
@@ -610,8 +624,8 @@ func (w *Web) adminAction(op, car, name string, r *http.Request, p *page) error 
 		}
 		p.Msg = "已更新 " + name
 		return w.do(car, Request{Op: op, Name: name, Limits: l, Expires: r.PostFormValue("expires")})
-	case "suspend", "resume", "restart":
-		p.Msg = map[string]string{"suspend": "已停用 ", "resume": "已恢复 ", "restart": "已重启进程："}[op] + name
+	case "suspend", "resume", "restart", "reset_traffic":
+		p.Msg = map[string]string{"suspend": "已停用 ", "resume": "已恢复 ", "restart": "已重启进程：", "reset_traffic": "已清零本月流量："}[op] + name
 		return w.do(car, Request{Op: op, Name: name})
 	case "reset":
 		if !known || !seated {
@@ -751,6 +765,9 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	hd.Set("X-Content-Type-Options", "nosniff")
 	hd.Set("Referrer-Policy", "same-origin")
 	hd.Set("Cache-Control", "no-store")
+	if w.secure() {
+		hd.Set("Strict-Transport-Security", "max-age=31536000")
+	}
 	r.Body = http.MaxBytesReader(rw, r.Body, 64<<10)
 	path, get := r.URL.Path, r.Method == http.MethodGet
 	if t := assets[path]; t != "" {
@@ -812,13 +829,13 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	seg := strings.Split(strings.Trim(path, "/"), "/")
 	switch {
 	case path == "/" && get:
-		w.home(rw, r, s, page{})
+		w.home(rw, r, s, w.takeFlash(s, r))
 	case path == "/accounts" && get && s.User == adminName:
-		w.accounts(rw, s, page{})
+		w.accounts(rw, s, w.takeFlash(s, r))
 	case path == "/security" && get:
-		w.security(rw, s, page{})
+		w.security(rw, s, w.takeFlash(s, r))
 	case len(seg) == 2 && seg[0] == "car" && get:
-		w.car(rw, r, s, seg[1], page{})
+		w.car(rw, r, s, seg[1], w.takeFlash(s, r))
 	case len(seg) == 3 && (seg[0] == "tty" || seg[0] == "ws") && get:
 		w.tty(rw, r, s, seg[0] == "ws", seg[1], seg[2])
 	case path == "/action" && !get:
@@ -910,12 +927,38 @@ func runMaster(cfg Config) {
 	if w.st.Accounts[adminName] == nil {
 		log.Fatal("请先用 carpool passwd 设置管理员密码")
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 	go func() {
-		for range time.Tick(5 * time.Minute) {
-			w.sweep()
+		t := time.NewTicker(5 * time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				w.sweep()
+			}
 		}
 	}()
 	srv := &http.Server{Addr: cfg.Listen, Handler: w, ReadTimeout: 15 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
+	go func() {
+		<-ctx.Done()
+		log.Print("收到退出信号，关闭主控 ...")
+		w.mu.Lock()
+		for id := range w.sessions {
+			w.endSession(id)
+		}
+		for _, lv := range w.live {
+			if lv.link != nil {
+				go lv.link.ws.CloseNow()
+			}
+		}
+		w.mu.Unlock()
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(sctx)
+	}()
 	log.Printf("主控监听 %s，网址 %s", cfg.Listen, cfg.PanelURL)
 	if cfg.TLSCert != "" {
 		c := &certLoader{cert: cfg.TLSCert, key: cfg.TLSKey}
@@ -923,7 +966,11 @@ func runMaster(cfg Config) {
 			log.Fatal(err)
 		}
 		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: c.get, NextProtos: []string{"http/1.1"}} // WebSocket 需要 HTTP/1.1
-		log.Fatal(srv.ListenAndServeTLS("", ""))
+		err = srv.ListenAndServeTLS("", "")
+	} else {
+		err = srv.ListenAndServe()
 	}
-	log.Fatal(srv.ListenAndServe())
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"os/signal"
 	"os/user"
 	"path/filepath"
 	"slices"
@@ -19,7 +21,10 @@ import (
 	"time"
 )
 
-const defaultIOMB = 20
+const (
+	defaultIOMB      = 20
+	trafficFlushSpan = 2 * time.Minute // 仅流量变化时降低落盘频率，减少小盘 fsync
+)
 
 type registry struct {
 	Version int              `json:"version"`
@@ -36,6 +41,9 @@ type Helper struct {
 	usage    map[string]Usage
 	last     map[string]sample
 	lastAt   time.Time
+	dirty    bool
+	lastSave time.Time
+	netTick  int
 	warnings []string
 	swapOn   bool
 	v6       map[int]netip.Addr // 已生效的独享地址
@@ -54,7 +62,13 @@ func (h *Helper) migrate() {
 	}
 }
 
-func (h *Helper) save() error { return writeJSON(h.cfg.HelperState, h.reg) }
+func (h *Helper) save() error {
+	if err := writeJSON(h.cfg.HelperState, h.reg); err != nil {
+		return err
+	}
+	h.dirty, h.lastSave = false, time.Now()
+	return nil
+}
 
 func (h *Helper) sorted() []*User {
 	us := make([]*User, 0, len(h.reg.Users))
@@ -240,6 +254,15 @@ func (h *Helper) handle(r Request) (Response, error) {
 			return res, err
 		}
 		return res, h.enforce(u)
+	case "reset_traffic":
+		u.RxBytes, u.TxBytes = 0, 0
+		if err := h.save(); err != nil {
+			return res, err
+		}
+		if err := h.writeInfo(u); err != nil {
+			log.Printf("写入 %s 的用量页: %v", u.Name, err)
+		}
+		return res, h.enforce(u)
 	case "restart":
 		if u.Locked {
 			return res, errors.New("账号已停用")
@@ -292,13 +315,17 @@ func month() string { return time.Now().In(zone).Format("2006-01") }
 func (h *Helper) tick() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.syncNet()
+	// IPv6 巡检每 60 秒做一次（开通/删除时仍会立即同步），减少每 15 秒 fork ip 命令。
+	if h.netTick%4 == 0 {
+		h.syncNet()
+	}
+	h.netTick++
 	us := h.sorted()
 	now := time.Now()
 	dt := now.Sub(h.lastAt).Seconds()
 	disk := diskUsage()
 	stats := sliceStats(us)
-	dirty := false
+	flushNow := false
 	for _, u := range us {
 		s := stats[u.UID]
 		old, seen := h.last[u.Name]
@@ -308,7 +335,7 @@ func (h *Helper) tick() {
 		}
 		h.usage[u.Name] = use
 		if m := month(); u.Month != m {
-			u.Month, u.RxBytes, u.TxBytes, dirty = m, 0, 0, true
+			u.Month, u.RxBytes, u.TxBytes, h.dirty, flushNow = m, 0, 0, true, true
 		}
 		// 首次采样（面板刚启动）只建立基线，不重复累计。
 		if seen {
@@ -316,7 +343,7 @@ func (h *Helper) tick() {
 			if rx+tx > 0 {
 				u.RxBytes += rx
 				u.TxBytes += tx
-				dirty = true
+				h.dirty = true
 			}
 		}
 		if err := h.writeInfo(u); err != nil {
@@ -328,7 +355,7 @@ func (h *Helper) tick() {
 		}
 	}
 	h.lastAt = now
-	if dirty {
+	if h.dirty && (flushNow || time.Since(h.lastSave) >= trafficFlushSpan) {
 		if err := h.save(); err != nil {
 			log.Printf("保存状态失败: %v", err)
 		}
@@ -384,10 +411,14 @@ func runHelper(cfg Config) {
 		log.Fatal(err)
 	}
 	syscall.Umask(0077) // socket 只有 root 能用，供本机排查
-	go h.watchMemory()
-	go h.runAgent()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	go h.watchMemory(ctx)
+	go h.runAgent(ctx)
 	go func() {
 		last := ""
+		t := time.NewTicker(15 * time.Second)
+		defer t.Stop()
 		for {
 			h.tick()
 			msg := ""
@@ -398,7 +429,11 @@ func runHelper(cfg Config) {
 				log.Print(msg)
 			}
 			last = msg
-			time.Sleep(15 * time.Second)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
 		}
 	}()
 	srv := &http.Server{ReadTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -409,6 +444,23 @@ func runHelper(cfg Config) {
 		}
 		json.NewEncoder(w).Encode(h.serve("local", req))
 	})}
+	go func() {
+		<-ctx.Done()
+		log.Print("收到退出信号，保存状态并停止 helper ...")
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(sctx)
+	}()
 	log.Print("helper 就绪")
-	log.Fatal(fmt.Errorf("helper 退出: %w", srv.Serve(ln)))
+	err = srv.Serve(ln)
+	h.mu.Lock()
+	if h.dirty {
+		if e := h.save(); e != nil {
+			log.Printf("退出前保存状态失败: %v", e)
+		}
+	}
+	h.mu.Unlock()
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(fmt.Errorf("helper 退出: %w", err))
+	}
 }

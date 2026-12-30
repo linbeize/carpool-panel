@@ -16,7 +16,7 @@
 {{if .Car.Host.SwapMB}}<div><dt>已压缩内存</dt><dd>{{.Car.Host.SwapUsedMB}} <span>/ {{.Car.Host.SwapMB}} MB，实占 {{.Car.Host.ZramRealMB}} MB</span></dd></div>{{end}}
 <div><dt>可用磁盘</dt><dd>{{human (mib .Car.Host.DiskFreeMB)}} <span>/ {{human (mib .Car.Host.DiskMB)}}</span></dd></div>
 <div><dt>负载（{{.Car.Host.CPUs}} 核）</dt><dd>{{.Car.Host.Load}}</dd></div></dl></section>{{end}}</div>
-<section class="card"><div class="hero"><h2>车友 <span class="count">{{len .Car.Users}}</span></h2>{{if .Car.Online}}<button type="button" popovertarget="create">开通账号</button>{{end}}</div>
+<section class="card"><div class="hero"><h2>车友 <span class="count">{{len .Car.Users}}</span></h2><div class="tools">{{if ge (len .Car.Users) 6}}<input type="search" class="filter" placeholder="筛选车友…" aria-label="筛选车友" data-filter="#live-users tr">{{end}}<span id="live-car-act" data-live>{{if .Car.Online}}<button type="button" popovertarget="create">开通账号</button>{{end}}</span></div></div>
 {{if .Car.Users}}<table><thead><tr><th>用户</th><th>内存</th><th>磁盘</th><th>CPU</th><th>本月流量</th><th>到期</th><th></th></tr></thead><tbody id="live-users" data-live>
 {{range .Car.Users}}<tr><td class="name"><b>{{.Name}}</b><span class="state {{if .Reason}}bad{{else}}ok{{end}}">{{or .Reason "正常"}}</span></td>
 {{$m := meter .Usage.MemBytes (mib .Limits.MemMB)}}<td data-l="内存"><span class="val">{{human .Usage.MemBytes}} <i>/ {{.Limits.MemMB}} MB</i>{{with $m.Note}} <em class="{{$m.Level}}">{{.}}</em>{{end}}</span>{{template "bar" $m}}</td>
@@ -27,22 +27,22 @@
 <td class="act"><button type="button" class="quiet" popovertarget="u-{{.Name}}" aria-label="管理 {{.Name}}">管理</button></td></tr>{{end}}</tbody></table>
 {{else}}<div class="empty"><p>车上还没有人。开通第一个账号后，用量会显示在这里。</p></div>{{end}}</section>
 {{$csrf := .CSRF}}{{$car := .Car}}{{range .Car.Users}}<div popover id="u-{{.Name}}" class="drawer"><div class="dhead"><h2>{{.Name}}</h2><button class="quiet" type="button" popovertarget="u-{{.Name}}" popovertargetaction="hide">关闭</button></div>
-<div id="live-{{.Name}}" data-live><dl class="list"><div><dt>端口</dt><dd>{{.PortFrom}}–{{.PortTo}}</dd></div><div><dt>IPv6</dt><dd>{{or .IPv6 "共享"}}</dd></div><div><dt>进程</dt><dd>{{.Usage.Tasks}} / {{.Limits.Tasks}}</dd></div><div><dt>已压缩内存</dt><dd>{{human .Usage.MemSwap}}</dd></div><div><dt>可回收缓存</dt><dd>{{human .Usage.MemCache}}</dd></div></dl>
+<div id="live-{{.Name}}" data-live><dl class="list"><div><dt>端口</dt><dd>{{.PortFrom}}–{{.PortTo}}</dd></div><div><dt>IPv6</dt><dd>{{or .IPv6 "共享"}}</dd></div><div><dt>进程</dt><dd>{{.Usage.Tasks}} / {{.Limits.Tasks}}</dd></div><div><dt>本月流量</dt><dd>↑ {{human .TxBytes}} / ↓ {{human .RxBytes}}</dd></div><div><dt>已压缩内存</dt><dd>{{human .Usage.MemSwap}}</dd></div><div><dt>可回收缓存</dt><dd>{{human .Usage.MemCache}}</dd></div></dl>
 {{if .Events}}<h3>内存超限记录</h3><ul class="events">{{range .Events}}{{template "event" .}}{{end}}</ul>{{end}}</div>
 {{if not ($car.Linked .Name)}}<form method="post" action="/action" class="stack linkbox"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="car" value="{{$car.ID}}"><input type="hidden" name="name" value="{{.Name}}">
 <h3>还没有面板账号</h3><p>关联后 ta 可以登录面板。没有同名账号时会新建，并重设 SSH 密码。</p><label class="check"><input type="checkbox" name="existing" value="1"> 给已有账号加车位</label><button name="op" value="link">关联账号</button></form>{{end}}
 <form method="post" action="/action" class="actions">{{if and $car.Online (not .Reason)}}<a class="btn quiet" href="/tty/{{$car.ID}}/{{.Name}}" target="_blank" rel="noopener">终端</a>{{end}}<input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="car" value="{{$car.ID}}"><input type="hidden" name="name" value="{{.Name}}">
-<button class="quiet" name="op" value="restart">重启进程</button>{{if $car.Linked .Name}}<button class="quiet" name="op" value="reset">重置密码</button>{{end}}
+<button class="quiet" name="op" value="restart">重启进程</button><button class="quiet" name="op" value="reset_traffic">清零流量</button>{{if $car.Linked .Name}}<button class="quiet" name="op" value="reset">重置密码</button>{{end}}
 {{if .Suspended}}<button name="op" value="resume">恢复账号</button>{{else}}<button class="quiet" name="op" value="suspend">停用账号</button>{{end}}</form>
 <form method="post" action="/action" class="stack"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="car" value="{{$car.ID}}"><input type="hidden" name="op" value="update"><input type="hidden" name="name" value="{{.Name}}">
-{{template "limits" .Limits}}<label>到期日<input type="date" name="expires" value="{{.Expires}}"><small>留空为不限</small></label><button>保存限额</button></form>
+{{template "limits" .Limits}}<div><label>到期日<input type="date" name="expires" value="{{.Expires}}"></label><div class="quick"><button type="button" class="quiet" data-extend="1">+1 月</button><button type="button" class="quiet" data-extend="3">+3 月</button><button type="button" class="quiet" data-extend="12">+1 年</button><small>留空为不限</small></div></div><button>保存限额</button></form>
 <form method="post" action="/action" class="stack danger"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="car" value="{{$car.ID}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="op" value="delete">
 <h3>从这辆车删除</h3><p>ta 在这辆车上的全部文件会一起删除，无法恢复。没有其他车位时，面板账号也会删除。</p><label>输入 {{.Name}} 确认<input name="confirm" autocomplete="off" autocapitalize="none" required></label><button>删除账号和文件</button></form></div>{{end}}
 <div popover id="create" class="drawer"><div class="dhead"><h2>开通账号</h2><button class="quiet" type="button" popovertarget="create" popovertargetaction="hide">关闭</button></div>
 <form method="post" action="/action" class="stack"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="car" value="{{.Car.ID}}"><input type="hidden" name="op" value="create">
 <label>用户名<input name="name" pattern="[a-z][a-z0-9]{2,15}" title="3–16 位小写字母或数字，字母开头" autocomplete="off" autocapitalize="none" required><small>3–16 位小写字母或数字，字母开头</small></label>
 <label class="check"><input type="checkbox" name="existing" value="1"> 给已有账号加车位<small>同一个人上多辆车时勾选</small></label>
-{{template "limits" .DefaultLimits}}<label>到期日<input type="date" name="expires" value="{{.DefaultExpiry}}"><small>留空为不限</small></label><button>开通账号</button></form></div>
+{{template "limits" .DefaultLimits}}<div><label>到期日<input type="date" name="expires" value="{{.DefaultExpiry}}"></label><div class="quick"><button type="button" class="quiet" data-extend="1">+1 月</button><button type="button" class="quiet" data-extend="3">+3 月</button><button type="button" class="quiet" data-extend="12">+1 年</button><small>留空为不限</small></div></div><button>开通账号</button></form></div>
 
 <div popover id="carset" class="drawer"><div class="dhead"><h2>车辆设置</h2><button class="quiet" type="button" popovertarget="carset" popovertargetaction="hide">关闭</button></div>
 {{if .Car.Has}}<dl class="list"><div><dt>SSH</dt><dd>{{.Car.Host.SSHHost}}:{{.Car.Host.SSHPort}}</dd></div><div><dt>IPv6</dt><dd>{{if eq .Car.Host.IPv6Mode "dedicated"}}每人独享{{else}}共享{{end}}</dd></div><div><dt>程序版本</dt><dd>{{.Car.Host.AgentVer}}</dd></div></dl>{{end}}

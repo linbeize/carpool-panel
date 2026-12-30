@@ -165,7 +165,7 @@ install_agent() {
   [ -z "$host" ] || settings+=("ssh_host=$host")
   [ -z "$pool" ] || settings+=("pool_mb=$pool")
   [ -z "$group" ] || settings+=("proc_group=$group")
-  [ -z "$first" ] || settings+=("ssh_port=$(sshd -T | awk '$1=="port"{print $2; exit}')")
+  [ -z "$first" ] || settings+=("ssh_port=$(sshd -T 2>/dev/null | awk '$1=="port" && !p {p=$2} END {print p ? p : 22}')")
   common
   install -m 0644 carpool-helper.service $units/
   install -m 0755 usage.sh /usr/local/bin/usage

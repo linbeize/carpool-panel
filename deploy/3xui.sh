@@ -97,14 +97,19 @@ install_() {
   ask " 现在安装吗？[Y/n] " || exit 1
   case $REPLY in '' | y | Y | yes) ;; *) say " 已取消"; return ;; esac
   fetch
-  local web api
+  local web api sub p
   free_port "$from" "$to" 1; web=$REPLY
   free_port "$to" "$from" -1; api=$REPLY
   [ "$web" != "$api" ] || die "至少需要两个空闲端口"
+  sub=''
+  for ((p = api - 1; p >= from; p--)); do
+    [ "$p" != "$web" ] && ! used "$p" && ! used_udp "$p" && { sub=$p; break; }
+  done
+  sub=${sub:-$api}
   mkdir -p "$data" "$logs" && mv "$HOME/.x-ui.new/x-ui" "$app" && rmdir "$HOME/.x-ui.new" || die "安装失败"
   say "初始化 ..."
   if ! { "$app/x-ui" setting -username "u$(hex 4)" -password "$(hex 8)" -port "$web" >/dev/null 2>&1 &&
-    put webBasePath "/$(hex 6)/" && put subPort "$((api - 1))" && put xrayTemplateConfig "$(template "$api")"; }; then
+    put webBasePath "/$(hex 6)/" && put subPort "$sub" && put xrayTemplateConfig "$(template "$api")"; }; then
     rm -rf "$app" "$data" "$logs"; die "初始化失败，已还原"
   fi
   # 以前手工写过 x-ui 启动命令的就不重复加
