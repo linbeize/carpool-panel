@@ -36,19 +36,24 @@ func newMeter(used, limit uint64) meter {
 
 type segment struct {
 	Name, X, Width string
+	Color          string // 图例和色块共用的类名，跟着人走，别人用量变化时不换色
 	Bytes          uint64
 }
 
 // poolSegments 把每个人的实际占用依次排进内存池。
 func poolSegments(us []UserView, poolMB int) (segs []segment, used uint64) {
 	total := float64(uint64(poolMB) << 20)
-	for _, u := range us {
+	for i, u := range us {
 		if u.Usage.MemBytes == 0 {
 			continue
 		}
 		x := min(float64(used)/total*100, 100)
 		used += u.Usage.MemBytes
-		segs = append(segs, segment{u.Name, fmt.Sprintf("%.2f%%", x), fmt.Sprintf("%.2f%%", min(float64(u.Usage.MemBytes)/total*100, 100-x)), u.Usage.MemBytes})
+		color := "c0" // 可区分的颜色只有 8 种，之后的都用灰色，靠图例和悬停看名字
+		if i < 8 {
+			color = fmt.Sprintf("c%d", i+1)
+		}
+		segs = append(segs, segment{u.Name, fmt.Sprintf("%.2f%%", x), fmt.Sprintf("%.2f%%", min(float64(u.Usage.MemBytes)/total*100, 100-x)), color, u.Usage.MemBytes})
 	}
 	return segs, used
 }

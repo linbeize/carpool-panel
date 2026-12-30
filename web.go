@@ -31,7 +31,7 @@ const (
 
 var assets = map[string]string{
 	"/style.css": mimeCSS, "/xterm.css": mimeCSS,
-	"/app.js": mimeJS, "/tty.js": mimeJS, "/xterm.js": mimeJS, "/addon-fit.js": mimeJS,
+	"/app.js": mimeJS, "/theme.js": mimeJS, "/tty.js": mimeJS, "/xterm.js": mimeJS, "/addon-fit.js": mimeJS,
 	"/icon.svg": "image/svg+xml",
 }
 

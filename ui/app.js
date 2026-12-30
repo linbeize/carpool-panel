@@ -1,28 +1,14 @@
-// 主题切换、表格排序、局部刷新与表单交互。
+// 表格排序、局部刷新与表单交互。
 (() => {
-  const root = document.documentElement;
-  const themeBtn = document.querySelector('[data-theme-toggle]');
-  const effectiveTheme = () => root.dataset.theme === 'dark' ? 'dark' : 'light';
-  const syncThemeBtn = () => {
-    if (!themeBtn) return;
-    const dark = effectiveTheme() === 'dark';
-    themeBtn.textContent = dark ? '☀' : '☾';
-    themeBtn.title = dark ? '切换到亮色主题' : '切换到深色主题';
-  };
-  try {
-    const saved = localStorage.getItem('carpool-theme');
-    if (saved === 'dark') root.dataset.theme = 'dark';
-  } catch {}
-  syncThemeBtn();
-  if (themeBtn) themeBtn.addEventListener('click', () => {
-    const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = next;
-    try { localStorage.setItem('carpool-theme', next); } catch {}
-    syncThemeBtn();
-  });
-
   const url = document.body.dataset.liveUrl;
   const dot = document.getElementById('live-dot');
+  const clock = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  let fresh = clock(); // 页面上的数据是什么时候的
+  const mark = (text) => { // 有 text 表示没刷新成功，数据停在 fresh
+    if (!dot) return;
+    dot.classList.toggle('stale', !!text);
+    dot.textContent = text ? `${text}，数据停在 ${fresh}` : `实时 ${fresh}`;
+  };
   let sortState = null;
   const applySort = () => {
     if (!sortState) return;
@@ -53,7 +39,8 @@
     if (dot) dot.classList.add('syncing');
     try {
       const r = await fetch(url, { credentials: 'same-origin', headers: { 'X-Live': '1' } });
-      if (!r.ok || new URL(r.url).pathname !== url) return;
+      if (new URL(r.url).pathname === '/login') return mark('登录已过期');
+      if (!r.ok || new URL(r.url).pathname !== url) return mark('刷新失败');
       const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
       for (const el of document.querySelectorAll('[data-live]')) {
         const next = doc.getElementById(el.id);
@@ -61,11 +48,9 @@
       }
       applySort();
       applyFilters();
-      if (dot) {
-        const d = new Date(), p = (n) => String(n).padStart(2, '0');
-        dot.textContent = `实时 ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-      }
-    } catch { /* 网络断开时保留旧数据，下次再试 */ }
+      fresh = clock();
+      mark();
+    } catch { mark('刷新失败'); } // 保留旧数据，下次再试
     finally {
       busy = false;
       if (dot) dot.classList.remove('syncing');

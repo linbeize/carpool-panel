@@ -20,7 +20,7 @@ func TestMeter(t *testing.T) {
 func TestPoolSegments(t *testing.T) {
 	us := []UserView{{User: User{Name: "a"}, Usage: Usage{MemBytes: 50 << 20}}, {User: User{Name: "b"}}, {User: User{Name: "c"}, Usage: Usage{MemBytes: 80 << 20}}}
 	s, used := poolSegments(us, 100)
-	if len(s) != 2 || used != 130<<20 || s[1].X != "50.00%" || s[1].Width != "50.00%" {
+	if len(s) != 2 || used != 130<<20 || s[1].X != "50.00%" || s[1].Color != "c3" || s[1].Width != "50.00%" {
 		t.Error(s, used)
 	}
 }

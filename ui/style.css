@@ -1,10 +1,10 @@
 :root{
   color-scheme:light;
-  --bg:#f5f8fc;--bg-glow:#e0f2fe;--card:#ffffff;--soft:#f8fafc;--ink:#0f172a;--dim:#64748b;--line:#e2e8f0;--field:#cbd5e1;--track:#e8eef5;
-  --main:#0284c7;--hover:#0369a1;--on:#ffffff;
-  --ok:#0f9d58;--warn:#b45309;--bad:#dc2626;--warnfill:#f59e0b;--badfill:#ef4444;
+  --bg:#f5f8fc;--bg-glow:#e0f2fe;--card:#ffffff;--soft:#f8fafc;--ink:#0f172a;--dim:#5b6a80;--line:#e2e8f0;--field:#8292a6;--track:#e8eef5;
+  --main:#026da7;--hover:#075985;--on:#ffffff;
+  --ok:#0b7a43;--warn:#a34a08;--bad:#c81e1e;--warnfill:#f59e0b;--badfill:#ef4444;
   --shade:#0f172a4d;--shadow:#0f172a12;--topbg:#ffffffeb;
-  --c1:#0284c7;--c2:#0ea5e9;--c3:#10b981;--c4:#f59e0b;--c5:#6366f1;--c6:#f43f5e;
+  --c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17;--c7:#6a4ce2;--c8:#ec4647;
   --brand-bg:linear-gradient(155deg,#e0f2fe 0%,#f0f9ff 48%,#ecfeff 100%);
   --brand-ink:#334155;--seat-off:#dbeafe;--seat-on:#38bdf8;
   --tty-bg:#ffffff;--tty-head:#f8fafc;
@@ -15,7 +15,7 @@
   --main:#4ec0db;--hover:#75d2e8;--on:#091a21;
   --ok:#5fd196;--warn:#eab75a;--bad:#f28f85;--warnfill:#dfa33a;--badfill:#e36a5e;
   --shade:#000000a6;--shadow:#00000040;--topbg:#131f26e6;
-  --c1:#4ec0db;--c2:#5da9f0;--c3:#4dc798;--c4:#e5ad4c;--c5:#9a96f2;--c6:#eb7d8b;
+  --c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23;--c7:#9887ef;--c8:#eb6263;
   --brand-bg:radial-gradient(circle at 20% 20%,#0e3e50 0%,#08232d 55%,#061921 100%);
   --brand-ink:#a9c3cc;--seat-off:#0e3341;--seat-on:#136278;
   --tty-bg:#0c1418;--tty-head:#131f26;
@@ -60,6 +60,8 @@ main>.ptitle{margin-bottom:16px}
 .crumb a:hover{color:var(--main)}
 .livebadge{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;color:var(--dim);padding:4px 11px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:0 1px 2px var(--shadow)}
 .livebadge::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent)}
+.livebadge.stale{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,var(--line))}
+.livebadge.stale::before{background:var(--warnfill);box-shadow:0 0 0 3px color-mix(in srgb,var(--warnfill) 24%,transparent)}
 .livebadge.syncing::before{background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 24%,transparent)}
 
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
@@ -80,24 +82,14 @@ svg.bar,svg.poolbar{display:block;width:100%;border-radius:6px;overflow:hidden}
 .fill{fill:var(--main)}
 .bar.warn .fill{fill:var(--warnfill)}
 .bar.bad .fill{fill:var(--badfill)}
-/* .track 占了第 1 个 rect，所以第一段 .seg 从 nth-of-type(2) 开始，与 .legend 颜色一一对齐 */
-.seg{fill:var(--c1);stroke:var(--card);stroke-width:2;transition:opacity .15s}
-.seg:nth-of-type(6n+2){fill:var(--c1)}
-.seg:nth-of-type(6n+3){fill:var(--c2)}
-.seg:nth-of-type(6n+4){fill:var(--c3)}
-.seg:nth-of-type(6n+5){fill:var(--c4)}
-.seg:nth-of-type(6n+6){fill:var(--c5)}
-.seg:nth-of-type(6n+1){fill:var(--c6)}
+/* 颜色跟着车友的位置走，色块和图例用同一个类 */
+.seg{fill:var(--sc);stroke:var(--card);stroke-width:2;transition:opacity .15s}
+.c0{--sc:var(--dim)}.c1{--sc:var(--c1)}.c2{--sc:var(--c2)}.c3{--sc:var(--c3)}.c4{--sc:var(--c4)}.c5{--sc:var(--c5)}.c6{--sc:var(--c6)}.c7{--sc:var(--c7)}.c8{--sc:var(--c8)}
 .seg:hover{opacity:.82}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 10px;font-size:.8125rem;color:var(--dim)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .legend b{color:var(--ink);font-weight:500}
-.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--c1)}
-.legend span:nth-child(6n+2) i{background:var(--c2)}
-.legend span:nth-child(6n+3) i{background:var(--c3)}
-.legend span:nth-child(6n+4) i{background:var(--c4)}
-.legend span:nth-child(6n+5) i{background:var(--c5)}
-.legend span:nth-child(6n+6) i{background:var(--c6)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--sc)}
 
 .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
 .facts>div{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
@@ -281,7 +273,7 @@ pre.logo{border:0;border-radius:0;padding:0;background:none;color:var(--main);wh
 .ttypage{display:flex;flex-direction:column;height:100dvh;background:var(--tty-bg);color:var(--ink)}
 .ttypage header{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;background:var(--tty-head);border-bottom:1px solid var(--line);font-size:.875rem}
 .ttypage h1{font-size:.9375rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ttypage a{color:var(--main);text-decoration:none}
+.ttypage a{color:var(--main);text-decoration:none;white-space:nowrap;flex:none}
 .ttypage a:hover{text-decoration:underline}
 .ttypage #status{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--dim);white-space:nowrap;font-size:.8125rem}
 .ttypage #status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--warnfill)}
@@ -294,6 +286,8 @@ pre.logo{border:0;border-radius:0;padding:0;background:none;color:var(--main);wh
 #keys button{flex:1 1 0;min-width:0;min-height:38px;padding:6px 2px;background:var(--card);border-color:var(--line);color:var(--ink);font-weight:500;font-size:.875rem}
 #keys [aria-pressed=true]{background:var(--main);border-color:var(--main);color:var(--on)}
 @media(pointer:coarse){#keys{display:flex}}
+/* 窄屏只留圆点，断开时有“重新连接”按钮说明状态 */
+@media(max-width:560px){.ttypage header{gap:6px;padding:0 10px}.ttypage header button{padding:3px 8px;flex:none}.ttypage #status{gap:0;font-size:0}}
 
 @media(max-width:860px){
   .kpis,.facts{grid-template-columns:repeat(2,minmax(0,1fr))}

@@ -9,8 +9,8 @@
 {{range .Car.Host.Warnings}}<p class="note bad">{{.}}</p>{{end}}
 <section class="card pool"><div class="hero"><div><h2>车友内存池</h2><p class="big">{{human .Car.PoolUsed}}<span> / {{.Car.Host.PoolMB}} MB</span></p></div>
 <p class="sold">已售 {{.Car.SumMem}} MB{{if gt .Car.SumMem .Car.Host.PoolMB}}，超卖中{{end}}</p></div>
-<svg class="poolbar" role="img" aria-label="内存池已用 {{human .Car.PoolUsed}}，共 {{.Car.Host.PoolMB}} MB"><rect class="track" width="100%" height="100%" rx="6"/>{{range .Car.Pool}}<rect class="seg" x="{{.X}}" width="{{.Width}}" height="100%"><title>{{.Name}}：{{human .Bytes}}</title></rect>{{end}}</svg>
-{{if .Car.Pool}}<div class="legend">{{range .Car.Pool}}<span><i></i><b>{{.Name}}</b> {{human .Bytes}}</span>{{end}}</div>{{end}}
+<svg class="poolbar" role="img" aria-label="内存池已用 {{human .Car.PoolUsed}}，共 {{.Car.Host.PoolMB}} MB"><rect class="track" width="100%" height="100%" rx="6"/>{{range .Car.Pool}}<rect class="seg {{.Color}}" x="{{.X}}" width="{{.Width}}" height="100%"><title>{{.Name}}：{{human .Bytes}}</title></rect>{{end}}</svg>
+{{if .Car.Pool}}<div class="legend">{{range .Car.Pool}}<span><i class="{{.Color}}"></i><b>{{.Name}}</b> {{human .Bytes}}</span>{{end}}</div>{{end}}
 <p class="hint">{{if gt .Car.SumMem .Car.Host.PoolMB}}池子快满时，会从超出保底 {{.Car.Host.GuaranteeMB}} MB 最多的人开始结束进程。{{else}}每一段对应一位车友的实际内存占用。{{end}}</p>
 <dl class="facts">
 <div><dt>整机可用内存</dt><dd>{{.Car.Host.MemAvailMB}} <span>/ {{.Car.Host.MemTotalMB}} MB</span></dd></div>

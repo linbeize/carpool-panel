@@ -1,38 +1,22 @@
 // 网页终端：二进制帧是终端数据，文本帧是窗口大小。
 (() => {
   const box = document.getElementById('term'), status = document.getElementById('status'), again = document.getElementById('again');
-  const root = document.documentElement, themeBtn = document.querySelector('[data-theme-toggle]');
+  const root = document.documentElement;
   const themes = {
     light: { background: '#ffffff', foreground: '#0f172a', cursor: '#0284c7', selectionBackground: '#bae6fd',
       black: '#0f172a', red: '#dc2626', green: '#0f9d58', yellow: '#b45309', blue: '#0284c7', magenta: '#7c3aed', cyan: '#0891b2', white: '#e2e8f0',
       brightBlack: '#64748b', brightRed: '#ef4444', brightGreen: '#10b981', brightYellow: '#d97706', brightBlue: '#0ea5e9', brightMagenta: '#8b5cf6', brightCyan: '#06b6d4', brightWhite: '#f8fafc' },
     dark: { background: '#0c1418', foreground: '#dce7eb', cursor: '#56b7d0', selectionBackground: '#2f5563' },
   };
-  let curTheme = 'light';
-  try { if (localStorage.getItem('carpool-theme') === 'dark') curTheme = 'dark'; } catch {}
-  if (curTheme === 'dark') root.dataset.theme = 'dark';
+  const theme = () => themes[root.dataset.theme] || themes.light;
   let fontSize = 14;
   try {
     const n = Number(localStorage.getItem('carpool-tty-font'));
     if (n >= 11 && n <= 24) fontSize = n;
   } catch {}
   const term = new Terminal({ cursorBlink: true, scrollback: 5000, fontSize, fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace',
-    theme: themes[curTheme] });
-  const syncTheme = () => {
-    root.dataset.theme = curTheme;
-    term.options.theme = themes[curTheme];
-    if (themeBtn) {
-      themeBtn.textContent = curTheme === 'dark' ? '☀' : '☾';
-      themeBtn.title = curTheme === 'dark' ? '切换到亮色主题' : '切换到深色主题';
-    }
-  };
-  syncTheme();
-  if (themeBtn) themeBtn.addEventListener('click', () => {
-    curTheme = curTheme === 'dark' ? 'light' : 'dark';
-    try { localStorage.setItem('carpool-theme', curTheme); } catch {}
-    syncTheme();
-    term.focus();
-  });
+    theme: theme() });
+  document.addEventListener('themechange', () => { term.options.theme = theme(); });
   const fit = new FitAddon.FitAddon(), enc = new TextEncoder(), ctrl = document.querySelector('[data-k=ctrl]');
   let ws = null, run = box.dataset.run ? '&run=' + box.dataset.run : '';
   term.loadAddon(fit);
@@ -86,6 +70,7 @@
     else if (keys[k]) send(enc.encode(keys[k]()));
     term.focus();
   });
+  document.querySelector('[data-theme-toggle]').addEventListener('click', () => term.focus());
   document.querySelectorAll('[data-font]').forEach((b) => b.addEventListener('click', () => {
     fontSize = Math.min(24, Math.max(11, fontSize + Number(b.dataset.font)));
     term.options.fontSize = fontSize;
