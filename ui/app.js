@@ -1,6 +1,43 @@
-// 每 15 秒刷新标了 data-live 的区域；正在操作的区域不动，表单内容不会丢。
+// 主题切换、表格排序、局部刷新与表单交互。
 (() => {
+  const root = document.documentElement;
+  const themeBtn = document.querySelector('[data-theme-toggle]');
+  const effectiveTheme = () => root.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+  const syncThemeBtn = () => {
+    if (!themeBtn) return;
+    const dark = effectiveTheme() === 'dark';
+    themeBtn.textContent = dark ? '☀' : '☾';
+    themeBtn.title = dark ? '切换到浅色模式' : '切换到深色模式';
+  };
+  try {
+    const saved = localStorage.getItem('carpool-theme');
+    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+  } catch {}
+  syncThemeBtn();
+  if (themeBtn) themeBtn.addEventListener('click', () => {
+    const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = next;
+    try { localStorage.setItem('carpool-theme', next); } catch {}
+    syncThemeBtn();
+  });
+
   const url = document.body.dataset.liveUrl;
+  const dot = document.getElementById('live-dot');
+  let sortState = null;
+  const applySort = () => {
+    if (!sortState) return;
+    const tbody = document.getElementById('live-users');
+    if (!tbody) return;
+    const { col, type, dir } = sortState;
+    const rows = Array.from(tbody.rows);
+    rows.sort((a, b) => {
+      const av = a.cells[col]?.dataset.v ?? '';
+      const bv = b.cells[col]?.dataset.v ?? '';
+      const cmp = type === 'num' ? (Number(av) - Number(bv)) : av.localeCompare(bv);
+      return dir === 'asc' ? cmp : -cmp;
+    });
+    tbody.append(...rows);
+  };
   const applyFilters = () => {
     for (const inp of document.querySelectorAll('[data-filter]')) {
       const q = inp.value.trim().toLowerCase();
@@ -13,6 +50,7 @@
   const refresh = async () => {
     if (document.hidden || busy) return;
     busy = true;
+    if (dot) dot.classList.add('syncing');
     try {
       const r = await fetch(url, { credentials: 'same-origin', headers: { 'X-Live': '1' } });
       if (!r.ok || new URL(r.url).pathname !== url) return;
@@ -21,9 +59,17 @@
         const next = doc.getElementById(el.id);
         if (next && !el.contains(document.activeElement) && el.innerHTML !== next.innerHTML) el.innerHTML = next.innerHTML;
       }
+      applySort();
       applyFilters();
+      if (dot) {
+        const d = new Date(), p = (n) => String(n).padStart(2, '0');
+        dot.textContent = `实时 ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+      }
     } catch { /* 网络断开时保留旧数据，下次再试 */ }
-    finally { busy = false; }
+    finally {
+      busy = false;
+      if (dot) dot.classList.remove('syncing');
+    }
   };
   if (url && document.querySelector('[data-live]')) {
     setInterval(refresh, 15000);
@@ -33,6 +79,23 @@
     if (e.target.matches('[data-filter]')) applyFilters();
   });
   document.addEventListener('click', async (e) => {
+    const dis = e.target.closest('[data-dismiss]');
+    if (dis) { dis.closest('.note')?.remove(); return; }
+    const srt = e.target.closest('[data-sort]');
+    if (srt) {
+      const col = Number(srt.dataset.sort), type = srt.dataset.type || 'str';
+      const cur = srt.dataset.dir;
+      const dir = cur ? (cur === 'asc' ? 'desc' : 'asc') : (type === 'num' ? 'desc' : 'asc');
+      document.querySelectorAll('[data-sort]').forEach((b) => {
+        delete b.dataset.dir;
+        b.closest('th')?.removeAttribute('aria-sort');
+      });
+      srt.dataset.dir = dir;
+      srt.closest('th')?.setAttribute('aria-sort', dir === 'asc' ? 'ascending' : 'descending');
+      sortState = { col, type, dir };
+      applySort();
+      return;
+    }
     const ext = e.target.closest('[data-extend]');
     if (ext) {
       const inp = ext.closest('div').parentElement.querySelector('input[type="date"]');

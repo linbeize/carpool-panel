@@ -1,9 +1,10 @@
 {{define "head"}}<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}} · 拼车面板</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head><body{{with .LiveURL}} data-live-url="{{.}}"{{end}}>
 {{if .User}}<header class="top"><div class="wrap"><a class="home" href="/"><img src="/icon.svg" alt="" width="28" height="28"><b>拼车面板</b></a>{{if .Admin}}<nav class="tabs"><a href="/"{{if eq .Nav "cars"}} aria-current="page"{{end}}>车辆</a><a href="/accounts"{{if eq .Nav "accounts"}} aria-current="page"{{end}}>账号</a></nav>{{end}}<span class="who">{{.User}}</span>
+<button type="button" class="quiet iconbtn" data-theme-toggle aria-label="切换浅色或深色模式" title="切换浅色/深色模式">◐</button>
 <a class="btn quiet" href="/security">账号安全</a>
 <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="quiet">退出</button></form></div></header>{{end}}
 <main class="{{if .Login}}gate{{else}}wrap{{end}}">
-{{if and .Err (not .Login)}}<p class="note bad" role="alert">{{.Err}}</p>{{end}}{{if .Msg}}<p class="note ok" role="status">{{.Msg}}</p>{{end}}{{end}}
+{{if and .Err (not .Login)}}<p class="note bad" role="alert"><span>{{.Err}}</span><button type="button" class="dismiss" data-dismiss aria-label="关闭">×</button></p>{{end}}{{if .Msg}}<p class="note ok" role="status"><span>{{.Msg}}</span><button type="button" class="dismiss" data-dismiss aria-label="关闭">×</button></p>{{end}}{{end}}
 {{define "foot"}}</main></body></html>{{end}}
 {{define "cred"}}{{with .Cred}}<section class="card cred"><h2>{{.Title}}</h2><p>{{.Note}}</p><div class="copy"><pre id="cred">{{.Text}}</pre><button type="button" class="quiet" data-copy="cred">复制</button></div></section>{{end}}{{end}}
 {{define "state"}}{{if .Online}}<span class="state ok">在线</span>{{else if .Joined}}<span class="state bad">离线{{with .Seen}}，{{.}}还在线{{end}}</span>{{else}}<span class="state">等待接入</span>{{end}}{{end}}
