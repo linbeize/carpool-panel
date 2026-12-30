@@ -270,7 +270,7 @@ func TestAuthorization(t *testing.T) {
 	if g := a.ops(); len(g) != 1 || g[0].Name != "alice" {
 		t.Error("车友操作了别人", g)
 	}
-	for _, op := range []string{"create", "update", "delete", "suspend", "resume", "reset", "link", "addcar", "delcar", "rejoin", "renamecar", "unseat", "list", "password", "tty"} {
+	for _, op := range []string{"create", "update", "delete", "suspend", "resume", "reset", "reset_traffic", "link", "addcar", "delcar", "rejoin", "renamecar", "unseat", "list", "password", "tty"} {
 		al.do("/action", limitForm(url.Values{"op": {op}, "car": {a.id}, "name": {"alice"}, "confirm": {"甲车"}, "carname": {"x"}}))
 	}
 	al.do("/action", url.Values{"op": {"restart"}, "car": {b.id}})
@@ -558,7 +558,9 @@ func TestJoinAndAgent(t *testing.T) {
 		t.Error("钥匙权限", fi.Mode())
 	}
 	h := &Helper{cfg: loadConfig(), reg: registry{Users: map[string]*User{"alice": {Name: "alice", Locked: true, Suspended: true}}}, ttys: map[string]int{}}
-	go h.runAgent()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go h.runAgent(ctx)
 	wait(t, "真实车辆程序上线", func() bool { return r.online(id) })
 	res, err := r.w.call(id, Request{Op: "list"}, 5*time.Second)
 	if err != nil || len(res.Users) != 1 || res.Host.PoolMB != 256 {
@@ -625,6 +627,73 @@ func TestClientKey(t *testing.T) {
 	}
 	if k := (&Web{cfg: Config{TrustProxy: true}}).clientKey(q); k != "1.2.3.4" {
 		t.Error(k)
+	}
+	q.Header.Set("X-Forwarded-For", "not-an-ip")
+	if k := (&Web{cfg: Config{TrustProxy: true}}).clientKey(q); k != "127.0.0.1" {
+		t.Error("非法 XFF 应回退到 RemoteAddr:", k)
+	}
+}
+
+func TestPRGAndFlash(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	a := r.addCar("甲车", "alice")
+	ad := r.login(adminName, "adminpass123")
+	noFollow := &http.Client{
+		Jar: ad.c.Jar,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := noFollow.PostForm(r.srv.URL+"/action", url.Values{"csrf": {ad.csrf}, "op": {"restart"}, "car": {a.id}, "name": {"alice"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/car/"+a.id {
+		t.Fatalf("应 303 跳回车辆页，得到 %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	// X-Live 轮询不能抢走一次性提示
+	req, _ := http.NewRequest("GET", r.srv.URL+"/car/"+a.id, nil)
+	req.Header.Set("X-Live", "1")
+	liveResp, err := ad.c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	liveBody, _ := io.ReadAll(liveResp.Body)
+	liveResp.Body.Close()
+	if strings.Contains(string(liveBody), "已重启进程") {
+		t.Error("X-Live 不应消耗 flash")
+	}
+	// 正常访问应看到提示，再次刷新不再重复显示
+	_, body := ad.do("/car/"+a.id, nil)
+	if !strings.Contains(body, "已重启进程") {
+		t.Error("重定向后应显示一次性提示")
+	}
+	_, body2 := ad.do("/car/"+a.id, nil)
+	if strings.Contains(body2, "已重启进程") {
+		t.Error("flash 应只显示一次")
+	}
+}
+
+func TestResetTrafficAndClientOp(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	a := r.addCar("甲车", "alice")
+	ad := r.login(adminName, "adminpass123")
+	_, body := ad.do("/action", url.Values{"op": {"reset_traffic"}, "car": {a.id}, "name": {"alice"}})
+	if !strings.Contains(body, "已清零本月流量") || len(a.ops()) != 1 || a.ops()[0].Op != "reset_traffic" {
+		t.Error("清零流量操作未下发:", a.ops(), body)
+	}
+}
+
+func TestFailsCap(t *testing.T) {
+	w := &Web{fails: map[string]*attempt{}}
+	for i := 0; i < maxFails+200; i++ {
+		w.fail("ip-" + string(rune('a'+i%26)) + "-" + strings.Repeat("x", 0) + time.Duration(i).String())
+	}
+	if len(w.fails) > maxFails {
+		t.Errorf("fails map 超过上限: %d > %d", len(w.fails), maxFails)
 	}
 }
 

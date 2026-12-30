@@ -218,7 +218,7 @@ func (h *Helper) setV6(m map[int]netip.Addr, err error) error {
 }
 
 // v6Rules 生成源地址检查：车友不能冒用别人的地址，也不能绕过自己的地址往外连。
-func (h *Helper) v6Rules(lo, hi int) (chains, vmap string) {
+func (h *Helper) v6Rules() (chains, vmap string) {
 	if len(h.v6) == 0 {
 		return "", ""
 	}
@@ -229,6 +229,7 @@ func (h *Helper) v6Rules(lo, hi int) (chains, vmap string) {
 		if !ok {
 			continue
 		}
+		from, to := h.ports(u)
 		all = append(all, a.String())
 		jumps = append(jumps, fmt.Sprintf("%d : jump v%d", u.UID, u.UID))
 		// 从共享地址进来的连接仍可正常回包，所以只拦新建连接。
@@ -238,7 +239,7 @@ func (h *Helper) v6Rules(lo, hi int) (chains, vmap string) {
   tcp flags & (syn | ack) == syn reject with tcp reset
   udp sport != %d-%d drop
  }
-`, u.UID, a, lo, hi)
+`, u.UID, a, from, to)
 	}
 	set := fmt.Sprintf(" set panel6 {\n  type ipv6_addr\n  elements = { %s }\n }\n", strings.Join(all, ", "))
 	return set + b.String(), "  meta nfproto ipv6 meta skuid vmap { " + strings.Join(jumps, ", ") + " }\n"

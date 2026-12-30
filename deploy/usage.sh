@@ -18,7 +18,8 @@ human() { # 字节数 -> $H
   else H=$(($1 / 1024))K; fi
 }
 bar() { # 标签 已用 上限 显示文字
-  local pct=$(($2 * 100 / $3)) n w=30 col=42 i f='' e=''
+  local pct=0 n w=30 col=42 i f='' e=''
+  (($3 > 0)) && pct=$(($2 * 100 / $3))
   ((pct >= 60)) && col=220
   ((pct >= 85)) && col=203
   n=$((pct * w / 100))
@@ -41,8 +42,9 @@ done 2>/dev/null < /etc/carpool/logo.txt
 cg=/sys/fs/cgroup/user.slice/user-$UID.slice mem=0 pids=0 file=0 shmem=0
 read -r mem 2>/dev/null < "$cg/memory.current"
 # 扣掉可回收的文件缓存，只显示实际占用
-while read -r k x; do case $k in file) file=$x ;; shmem) shmem=$x; break ;; esac; done 2>/dev/null < "$cg/memory.stat"
-((mem -= file - shmem, mem < 0)) && mem=0
+while read -r k x; do case $k in file) file=$x ;; shmem) shmem=$x ;; esac; done 2>/dev/null < "$cg/memory.stat"
+((file > shmem)) && ((mem -= file - shmem))
+((mem < 0)) && mem=0
 read -r pids 2>/dev/null < "$cg/pids.current"
 
 title 账号
@@ -50,6 +52,7 @@ row 用户 "$B${v[name]}$R"
 if [ -n "${v[expires]}" ]; then
   printf -v now '%(%s)T' -1
   left=$(((v[expires_at] - now) / 86400)) col=42
+  ((left < 0)) && left=0
   ((left <= 7)) && col=220
   ((left <= 2)) && col=203
   row 到期 "${v[expires]}  ${C[$col]}剩 $left 天$R"

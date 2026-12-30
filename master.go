@@ -71,10 +71,11 @@ type link struct {
 }
 
 type live struct {
-	link *link
-	last *Response // 最近一次状态
-	at   time.Time
-	seen time.Time
+	link       *link
+	last       *Response // 最近一次状态
+	at         time.Time
+	seen       time.Time
+	freshening chan struct{} // 非空表示正在拉取状态，用于合并并发请求
 }
 
 type ttyWait struct {
@@ -340,19 +341,39 @@ func (w *Web) do(car string, r Request) error {
 }
 
 // freshen 在有人看页面时才向车辆要最新状态，平时只有心跳，省流量。
+// 同一辆车的并发刷新会合并为一次请求，避免多人同时打开页面时压垮小内存车辆。
 func (w *Web) freshen(cars ...string) {
 	var wg sync.WaitGroup
 	for _, id := range cars {
 		w.mu.Lock()
 		lv := w.live[id]
-		need := lv != nil && lv.link != nil && time.Since(lv.at) > staleAfter
-		w.mu.Unlock()
-		if !need {
+		if lv == nil || lv.link == nil || time.Since(lv.at) <= staleAfter {
+			w.mu.Unlock()
 			continue
 		}
+		if wait := lv.freshening; wait != nil {
+			w.mu.Unlock()
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-wait
+			}()
+			continue
+		}
+		done := make(chan struct{})
+		lv.freshening = done
+		w.mu.Unlock()
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer func() {
+				w.mu.Lock()
+				if lv.freshening == done {
+					lv.freshening = nil
+				}
+				w.mu.Unlock()
+				close(done)
+			}()
 			res, err := w.call(id, Request{Op: "list"}, 4*time.Second)
 			if err != nil {
 				return
@@ -480,6 +501,11 @@ func (w *Web) browserTTY(rw http.ResponseWriter, r *http.Request, s *session, ca
 	case agent = <-t.ch:
 	case err := <-errc:
 		ws.Close(websocket.StatusTryAgainLater, reason(err.Error()))
+		return
+	case <-s.ctx.Done():
+		ws.Close(websocket.StatusNormalClosure, "登录已失效，请重新登录")
+		return
+	case <-r.Context().Done():
 		return
 	case <-time.After(25 * time.Second):
 		ws.Close(websocket.StatusTryAgainLater, "车辆没有及时回应")

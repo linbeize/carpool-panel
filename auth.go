@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -26,12 +27,21 @@ import (
 const (
 	adminName  = "admin"
 	sessionAge = 12 * time.Hour
+	maxFails   = 8192
 )
+
+var errLoginBusy = errors.New("当前登录请求较多，请稍后再试")
+
+type flash struct {
+	Msg, Err string
+	Cred     *cred
+}
 
 type session struct {
 	User, CSRF string
 	Expires    time.Time
 	NewTOTP    string // 正在设置、尚未确认的两步验证密钥
+	Flash      *flash // POST 后重定向显示的一次性消息
 	ctx        context.Context
 	cancel     context.CancelFunc // 会话失效时一并关掉它打开的终端
 }
@@ -189,6 +199,30 @@ func (w *Web) dropSessions(name, except string) {
 	}
 }
 
+func (w *Web) setFlash(s *session, p page) {
+	if p.Msg == "" && p.Err == "" && p.Cred == nil {
+		return
+	}
+	w.mu.Lock()
+	s.Flash = &flash{Msg: p.Msg, Err: p.Err, Cred: p.Cred}
+	w.mu.Unlock()
+}
+
+// takeFlash 取出并清空一次性提示；局部自动刷新不消耗，避免抢走刚提交的密码卡片。
+func (w *Web) takeFlash(s *session, r *http.Request) page {
+	if r.Header.Get("X-Live") != "" {
+		return page{}
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	f := s.Flash
+	if f == nil {
+		return page{}
+	}
+	s.Flash = nil
+	return page{Msg: f.Msg, Err: f.Err, Cred: f.Cred}
+}
+
 func (w *Web) startSession(rw http.ResponseWriter, r *http.Request, name string) {
 	id := randHex(32)
 	ctx, cancel := context.WithTimeout(context.Background(), sessionAge)
@@ -204,10 +238,12 @@ func (w *Web) startSession(rw http.ResponseWriter, r *http.Request, name string)
 // clientKey 是限速用的来源。IPv6 按 /64 计，因为一个人通常拥有整段。
 func (w *Web) clientKey(r *http.Request) string {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if w.cfg.TrustProxy { // 只信反代自己追加的最后一项
+	if w.cfg.TrustProxy { // 只信反代自己追加的最后一项；非合法 IP 时回退到 RemoteAddr
 		if v := r.Header.Values("X-Forwarded-For"); len(v) > 0 {
 			xs := strings.Split(v[len(v)-1], ",")
-			host = strings.TrimSpace(xs[len(xs)-1])
+			if cand := strings.TrimSpace(xs[len(xs)-1]); net.ParseIP(cand) != nil {
+				host = cand
+			}
 		}
 	}
 	ip := net.ParseIP(host)
@@ -227,25 +263,51 @@ func (w *Web) blocked(key string, limit int) bool {
 func (w *Web) fail(key string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	now := time.Now()
 	a := w.fails[key]
-	if a == nil || time.Now().After(a.until) {
+	if a == nil || now.After(a.until) {
+		if a == nil && len(w.fails) >= maxFails {
+			for k, v := range w.fails {
+				if now.After(v.until) {
+					delete(w.fails, k)
+				}
+			}
+			if len(w.fails) >= maxFails { // 仍满时淘汰最早过期的一条，限制内存占用
+				var oldest string
+				var earliest time.Time
+				for k, v := range w.fails {
+					if oldest == "" || v.until.Before(earliest) {
+						oldest, earliest = k, v.until
+					}
+				}
+				delete(w.fails, oldest)
+			}
+		}
 		a = &attempt{}
 		w.fails[key] = a
 	}
 	a.n++
-	a.until = time.Now().Add(10 * time.Minute)
+	a.until = now.Add(10 * time.Minute)
 }
 
-func (w *Web) verify(name, pw string) bool {
+func (w *Web) verify(ctx context.Context, name, pw string) (bool, error) {
 	w.mu.Lock()
 	stored := ""
 	if a := w.st.Accounts[name]; a != nil {
 		stored = a.Hash
 	}
 	w.mu.Unlock()
-	w.kdf <- struct{}{}
-	defer func() { <-w.kdf }()
-	return len(pw) <= 72 && checkPassword(stored, pw)
+	t := time.NewTimer(5 * time.Second)
+	defer t.Stop()
+	select {
+	case w.kdf <- struct{}{}:
+		defer func() { <-w.kdf }()
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case <-t.C:
+		return false, errLoginBusy
+	}
+	return len(pw) <= 72 && checkPassword(stored, pw), nil
 }
 
 // useTOTP 核对验证码并记下已用的时间步，同一个码不能用两次。
@@ -304,6 +366,7 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 		if err := w.useTOTP(p.name, r.PostFormValue("code")); err != nil {
 			w.fail(key)
 			w.fail("totp:" + p.name)
+			log.Printf("登录失败 user=%q from=%s reason=totp", p.name, key)
 			deny(http.StatusUnauthorized, page{Err: err.Error(), Pending: tok, LoginName: p.name})
 			return
 		}
@@ -311,12 +374,19 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 		delete(w.pending, tok)
 		delete(w.fails, key)
 		w.mu.Unlock()
+		log.Printf("登录成功 user=%s from=%s", p.name, key)
 		w.startSession(rw, r, p.name)
 		return
 	}
 	name := r.PostFormValue("name")
-	if !w.verify(name, r.PostFormValue("password")) {
+	ok, err := w.verify(r.Context(), name, r.PostFormValue("password"))
+	if err != nil {
+		deny(http.StatusServiceUnavailable, page{Err: errLoginBusy.Error(), LoginName: name})
+		return
+	}
+	if !ok {
 		w.fail(key)
+		log.Printf("登录失败 user=%q from=%s reason=password", name, key)
 		deny(http.StatusUnauthorized, page{Err: "用户名或密码不对", LoginName: name})
 		return
 	}
@@ -334,6 +404,7 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 		w.render(rw, "login.html", page{Title: "两步验证", Pending: tok, LoginName: name})
 		return
 	}
+	log.Printf("登录成功 user=%s from=%s", name, key)
 	w.startSession(rw, r, name)
 }
 

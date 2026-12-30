@@ -33,7 +33,7 @@ Environment=GOMEMLIMIT=48MiB
 StateDirectory=carpool-cert
 StateDirectoryMode=0700
 ExecStart=/usr/local/sbin/carpool-lego run --accept-tos --path /var/lib/carpool-cert --account-id carpool --domains $domain --http
-ExecStart=/bin/sh -ec 'cd /var/lib/carpool-cert/certificates; cmp -s $domain.crt /etc/carpool/tls/cert.pem && exit 0; install -m 0640 -g carpool-master $domain.key /etc/carpool/tls/key.pem; install -m 0640 -g carpool-master $domain.crt /etc/carpool/tls/cert.pem'
+ExecStart=/bin/sh -ec 'cd /var/lib/carpool-cert/certificates; cmp -s $domain.crt /etc/carpool/tls/cert.pem && exit 0; install -m 0640 -g carpool-master $domain.key /etc/carpool/tls/key.pem.new && mv /etc/carpool/tls/key.pem.new /etc/carpool/tls/key.pem; install -m 0640 -g carpool-master $domain.crt /etc/carpool/tls/cert.pem.new && mv /etc/carpool/tls/cert.pem.new /etc/carpool/tls/cert.pem'
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
