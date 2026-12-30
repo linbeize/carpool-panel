@@ -1,6 +1,29 @@
-// 每 15 秒刷新标了 data-live 的区域；正在操作的区域不动，表单内容不会丢。
+// 表格排序、局部刷新与表单交互。
 (() => {
   const url = document.body.dataset.liveUrl;
+  const dot = document.getElementById('live-dot');
+  const clock = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  let fresh = clock(); // 页面上的数据是什么时候的
+  const mark = (text) => { // 有 text 表示没刷新成功，数据停在 fresh
+    if (!dot) return;
+    dot.classList.toggle('stale', !!text);
+    dot.textContent = text ? `${text}，数据停在 ${fresh}` : `实时 ${fresh}`;
+  };
+  let sortState = null;
+  const applySort = () => {
+    if (!sortState) return;
+    const tbody = document.getElementById('live-users');
+    if (!tbody) return;
+    const { col, type, dir } = sortState;
+    const rows = Array.from(tbody.rows);
+    rows.sort((a, b) => {
+      const av = a.cells[col]?.dataset.v ?? '';
+      const bv = b.cells[col]?.dataset.v ?? '';
+      const cmp = type === 'num' ? (Number(av) - Number(bv)) : av.localeCompare(bv);
+      return dir === 'asc' ? cmp : -cmp;
+    });
+    tbody.append(...rows);
+  };
   const applyFilters = () => {
     for (const inp of document.querySelectorAll('[data-filter]')) {
       const q = inp.value.trim().toLowerCase();
@@ -13,17 +36,25 @@
   const refresh = async () => {
     if (document.hidden || busy) return;
     busy = true;
+    if (dot) dot.classList.add('syncing');
     try {
       const r = await fetch(url, { credentials: 'same-origin', headers: { 'X-Live': '1' } });
-      if (!r.ok || new URL(r.url).pathname !== url) return;
+      if (new URL(r.url).pathname === '/login') return mark('登录已过期');
+      if (!r.ok || new URL(r.url).pathname !== url) return mark('刷新失败');
       const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
       for (const el of document.querySelectorAll('[data-live]')) {
         const next = doc.getElementById(el.id);
         if (next && !el.contains(document.activeElement) && el.innerHTML !== next.innerHTML) el.innerHTML = next.innerHTML;
       }
+      applySort();
       applyFilters();
-    } catch { /* 网络断开时保留旧数据，下次再试 */ }
-    finally { busy = false; }
+      fresh = clock();
+      mark();
+    } catch { mark('刷新失败'); } // 保留旧数据，下次再试
+    finally {
+      busy = false;
+      if (dot) dot.classList.remove('syncing');
+    }
   };
   if (url && document.querySelector('[data-live]')) {
     setInterval(refresh, 15000);
@@ -33,6 +64,23 @@
     if (e.target.matches('[data-filter]')) applyFilters();
   });
   document.addEventListener('click', async (e) => {
+    const dis = e.target.closest('[data-dismiss]');
+    if (dis) { dis.closest('.note')?.remove(); return; }
+    const srt = e.target.closest('[data-sort]');
+    if (srt) {
+      const col = Number(srt.dataset.sort), type = srt.dataset.type || 'str';
+      const cur = srt.dataset.dir;
+      const dir = cur ? (cur === 'asc' ? 'desc' : 'asc') : (type === 'num' ? 'desc' : 'asc');
+      document.querySelectorAll('[data-sort]').forEach((b) => {
+        delete b.dataset.dir;
+        b.closest('th')?.removeAttribute('aria-sort');
+      });
+      srt.dataset.dir = dir;
+      srt.closest('th')?.setAttribute('aria-sort', dir === 'asc' ? 'ascending' : 'descending');
+      sortState = { col, type, dir };
+      applySort();
+      return;
+    }
     const ext = e.target.closest('[data-extend]');
     if (ext) {
       const inp = ext.closest('div').parentElement.querySelector('input[type="date"]');

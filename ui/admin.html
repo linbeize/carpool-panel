@@ -1,6 +1,6 @@
 {{template "head" .}}
 {{template "cred" .}}
-<nav class="crumb"><a href="/">全部车辆</a></nav><div class="hero"><h1 class="ptitle">{{.Car.Name}} <span class="count">{{.Car.Host.SSHHost}}</span></h1><button type="button" class="quiet" popovertarget="carset">车辆设置</button></div>
+<nav class="crumb"><a href="/">← 全部车辆</a></nav><div class="hero"><h1 class="ptitle">{{.Car.Name}} <span class="count">{{.Car.Host.SSHHost}}</span></h1><div class="tools"><span class="livebadge" id="live-dot">实时</span><button type="button" class="quiet" popovertarget="carset">车辆设置</button></div></div>
 <div id="live-host" data-live>
 {{if not .Car.Joined}}<p class="note tip">这辆车还没有接入。在 VPS 上运行接入命令；命令丢了可以在“车辆设置”里重新生成。</p>
 {{else if not .Car.Online}}<p class="note bad">车辆离线{{with .Car.Seen}}，最后在线：{{.}}{{end}}。车上的限额和到期照常生效，但现在不能操作。{{if .Car.Has}}下面是离线前的数据。{{end}}</p>{{end}}
@@ -9,21 +9,22 @@
 {{range .Car.Host.Warnings}}<p class="note bad">{{.}}</p>{{end}}
 <section class="card pool"><div class="hero"><div><h2>车友内存池</h2><p class="big">{{human .Car.PoolUsed}}<span> / {{.Car.Host.PoolMB}} MB</span></p></div>
 <p class="sold">已售 {{.Car.SumMem}} MB{{if gt .Car.SumMem .Car.Host.PoolMB}}，超卖中{{end}}</p></div>
-<svg class="poolbar" role="img" aria-label="内存池已用 {{human .Car.PoolUsed}}，共 {{.Car.Host.PoolMB}} MB"><rect class="track" width="100%" height="100%" rx="5"/>{{range .Car.Pool}}<rect class="seg" x="{{.X}}" width="{{.Width}}" height="100%"><title>{{.Name}}：{{human .Bytes}}</title></rect>{{end}}</svg>
-<p class="hint">每一段是一位车友的实际占用，具体数值见下表。{{if gt .Car.SumMem .Car.Host.PoolMB}}池子快满时，会从超出保底 {{.Car.Host.GuaranteeMB}} MB 最多的人开始结束进程。{{end}}</p>
+<svg class="poolbar" role="img" aria-label="内存池已用 {{human .Car.PoolUsed}}，共 {{.Car.Host.PoolMB}} MB"><rect class="track" width="100%" height="100%" rx="6"/>{{range .Car.Pool}}<rect class="seg {{.Color}}" x="{{.X}}" width="{{.Width}}" height="100%"><title>{{.Name}}：{{human .Bytes}}</title></rect>{{end}}</svg>
+{{if .Car.Pool}}<div class="legend">{{range .Car.Pool}}<span><i class="{{.Color}}"></i><b>{{.Name}}</b> {{human .Bytes}}</span>{{end}}</div>{{end}}
+<p class="hint">{{if gt .Car.SumMem .Car.Host.PoolMB}}池子快满时，会从超出保底 {{.Car.Host.GuaranteeMB}} MB 最多的人开始结束进程。{{else}}每一段对应一位车友的实际内存占用。{{end}}</p>
 <dl class="facts">
 <div><dt>整机可用内存</dt><dd>{{.Car.Host.MemAvailMB}} <span>/ {{.Car.Host.MemTotalMB}} MB</span></dd></div>
 {{if .Car.Host.SwapMB}}<div><dt>已压缩内存</dt><dd>{{.Car.Host.SwapUsedMB}} <span>/ {{.Car.Host.SwapMB}} MB，实占 {{.Car.Host.ZramRealMB}} MB</span></dd></div>{{end}}
 <div><dt>可用磁盘</dt><dd>{{human (mib .Car.Host.DiskFreeMB)}} <span>/ {{human (mib .Car.Host.DiskMB)}}</span></dd></div>
 <div><dt>负载（{{.Car.Host.CPUs}} 核）</dt><dd>{{.Car.Host.Load}}</dd></div></dl></section>{{end}}</div>
 <section class="card"><div class="hero"><h2>车友 <span class="count">{{len .Car.Users}}</span></h2><div class="tools">{{if ge (len .Car.Users) 6}}<input type="search" class="filter" placeholder="筛选车友…" aria-label="筛选车友" data-filter="#live-users tr">{{end}}<span id="live-car-act" data-live>{{if .Car.Online}}<button type="button" popovertarget="create">开通账号</button>{{end}}</span></div></div>
-{{if .Car.Users}}<table><thead><tr><th>用户</th><th>内存</th><th>磁盘</th><th>CPU</th><th>本月流量</th><th>到期</th><th></th></tr></thead><tbody id="live-users" data-live>
-{{range .Car.Users}}<tr><td class="name"><b>{{.Name}}</b><span class="state {{if .Reason}}bad{{else}}ok{{end}}">{{or .Reason "正常"}}</span></td>
-{{$m := meter .Usage.MemBytes (mib .Limits.MemMB)}}<td data-l="内存"><span class="val">{{human .Usage.MemBytes}} <i>/ {{.Limits.MemMB}} MB</i>{{with $m.Note}} <em class="{{$m.Level}}">{{.}}</em>{{end}}</span>{{template "bar" $m}}</td>
-{{$d := meter (kib .Usage.DiskKB) (mib .Limits.DiskMB)}}<td data-l="磁盘"><span class="val">{{human (kib .Usage.DiskKB)}} <i>/ {{.Limits.DiskMB}} MB</i>{{with $d.Note}} <em class="{{$d.Level}}">{{.}}</em>{{end}}</span>{{template "bar" $d}}</td>
-<td data-l="CPU">{{printf "%.1f" .Usage.CPUPct}}%</td>
-{{$t := meter (sum .RxBytes .TxBytes) (gib .Limits.TrafficGB)}}<td data-l="本月流量">{{human (sum .RxBytes .TxBytes)}}{{if .Limits.TrafficGB}} <i>/ {{.Limits.TrafficGB}} GB</i>{{end}}{{with $t.Note}} <em class="{{$t.Level}}">{{.}}</em>{{end}}</td>
-<td data-l="到期">{{if .Expires}}{{.Expires}}{{with daysLeft .Expires}} <i>剩 {{.}} 天</i>{{end}}{{else}}不限{{end}}</td>
+{{if .Car.Users}}<table><thead><tr><th><button type="button" class="sort" data-sort="0" data-type="str">用户</button></th><th><button type="button" class="sort" data-sort="1" data-type="num">内存</button></th><th><button type="button" class="sort" data-sort="2" data-type="num">磁盘</button></th><th><button type="button" class="sort" data-sort="3" data-type="num">CPU</button></th><th><button type="button" class="sort" data-sort="4" data-type="num">本月流量</button></th><th><button type="button" class="sort" data-sort="5" data-type="str">到期</button></th><th></th></tr></thead><tbody id="live-users" data-live>
+{{range .Car.Users}}<tr><td class="name" data-v="{{.Name}}"><b>{{.Name}}</b><span class="state {{if .Reason}}bad{{else}}ok{{end}}">{{or .Reason "正常"}}</span></td>
+{{$m := meter .Usage.MemBytes (mib .Limits.MemMB)}}<td data-l="内存" data-v="{{.Usage.MemBytes}}"><span class="val">{{human .Usage.MemBytes}} <i>/ {{.Limits.MemMB}} MB</i>{{with $m.Note}} <em class="{{$m.Level}}">{{.}}</em>{{end}}</span>{{template "bar" $m}}</td>
+{{$d := meter (kib .Usage.DiskKB) (mib .Limits.DiskMB)}}<td data-l="磁盘" data-v="{{.Usage.DiskKB}}"><span class="val">{{human (kib .Usage.DiskKB)}} <i>/ {{.Limits.DiskMB}} MB</i>{{with $d.Note}} <em class="{{$d.Level}}">{{.}}</em>{{end}}</span>{{template "bar" $d}}</td>
+<td data-l="CPU" data-v="{{printf "%.2f" .Usage.CPUPct}}">{{printf "%.1f" .Usage.CPUPct}}%</td>
+{{$t := meter (sum .RxBytes .TxBytes) (gib .Limits.TrafficGB)}}<td data-l="本月流量" data-v="{{sum .RxBytes .TxBytes}}">{{human (sum .RxBytes .TxBytes)}}{{if .Limits.TrafficGB}} <i>/ {{.Limits.TrafficGB}} GB</i>{{end}}{{with $t.Note}} <em class="{{$t.Level}}">{{.}}</em>{{end}}</td>
+<td data-l="到期" data-v="{{or .Expires "9999-99-99"}}">{{if .Expires}}{{.Expires}}{{with daysLeft .Expires}} <i>剩 {{.}} 天</i>{{end}}{{else}}不限{{end}}</td>
 <td class="act"><button type="button" class="quiet" popovertarget="u-{{.Name}}" aria-label="管理 {{.Name}}">管理</button></td></tr>{{end}}</tbody></table>
 {{else}}<div class="empty"><p>车上还没有人。开通第一个账号后，用量会显示在这里。</p></div>{{end}}</section>
 {{$csrf := .CSRF}}{{$car := .Car}}{{range .Car.Users}}<div popover id="u-{{.Name}}" class="drawer"><div class="dhead"><h2>{{.Name}}</h2><button class="quiet" type="button" popovertarget="u-{{.Name}}" popovertargetaction="hide">关闭</button></div>

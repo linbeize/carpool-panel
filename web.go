@@ -31,7 +31,7 @@ const (
 
 var assets = map[string]string{
 	"/style.css": mimeCSS, "/xterm.css": mimeCSS,
-	"/app.js": mimeJS, "/tty.js": mimeJS, "/xterm.js": mimeJS, "/addon-fit.js": mimeJS,
+	"/app.js": mimeJS, "/theme.js": mimeJS, "/tty.js": mimeJS, "/xterm.js": mimeJS, "/addon-fit.js": mimeJS,
 	"/icon.svg": "image/svg+xml",
 }
 
@@ -96,6 +96,11 @@ type accountRow struct {
 
 type cred struct{ Title, Note, Text string }
 
+type fleetSummary struct {
+	Online, Total, Users, PoolMB, SumMem int
+	PoolUsed                             uint64
+}
+
 type page struct {
 	Title, Msg, Err, CSRF, User string
 	Admin                       bool
@@ -103,6 +108,7 @@ type page struct {
 	LiveURL                     string // 自动刷新时取哪个页面
 	Logo, Pending               string
 	Cred                        *cred // 只显示一次的内容
+	Fleet                       fleetSummary
 	Cars                        []carView
 	Accounts                    []accountRow
 	Strays                      []seatView // 车上有、但没关联账号的用户
@@ -192,7 +198,18 @@ func (w *Web) home(rw http.ResponseWriter, r *http.Request, s *session, p page) 
 	w.mu.Lock()
 	for _, id := range ids {
 		if w.st.Cars[id] != nil {
-			p.Cars = append(p.Cars, w.carView(id))
+			cv := w.carView(id)
+			p.Cars = append(p.Cars, cv)
+			if p.Admin {
+				p.Fleet.Total++
+				if cv.Online {
+					p.Fleet.Online++
+				}
+				p.Fleet.Users += len(cv.Users)
+				p.Fleet.PoolMB += cv.Host.PoolMB
+				p.Fleet.PoolUsed += cv.PoolUsed
+				p.Fleet.SumMem += cv.SumMem
+			}
 		}
 	}
 	p.TOTP = w.st.Accounts[s.User] != nil && w.st.Accounts[s.User].TOTP != ""

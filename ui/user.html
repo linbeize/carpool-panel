@@ -1,4 +1,4 @@
-{{template "head" .}}<nav class="crumb"><a href="/">我的车位</a></nav><div class="hero"><h1 class="ptitle">{{.Car.Name}}</h1><span id="live-tty-btn" data-live>{{if and .Car.Online .Me.Name (not .Me.Reason)}}<a class="btn" href="/tty/{{.Car.ID}}/{{.User}}" target="_blank" rel="noopener">打开终端</a>{{end}}</span></div>
+{{template "head" .}}<nav class="crumb"><a href="/">← 我的车位</a></nav><div class="hero"><h1 class="ptitle">{{.Car.Name}}</h1><div class="tools"><span class="livebadge" id="live-dot">实时</span><span id="live-tty-btn" data-live>{{if and .Car.Online .Me.Name (not .Me.Reason)}}<a class="btn" href="/tty/{{.Car.ID}}/{{.User}}" target="_blank" rel="noopener">打开终端</a>{{end}}</span></div></div>
 <div id="live-car" data-live>{{if not .Car.Online}}<p class="note bad">车辆离线{{with .Car.Seen}}，最后在线：{{.}}{{end}}。面板暂时连不上这台 VPS。{{if .Car.Has}}下面是离线前的数据。{{end}}</p>{{end}}</div>
 {{with .Me}}{{if .Name}}
 <div id="live-me" data-live>
@@ -13,7 +13,7 @@
 <div class="cols"><section class="card"><h2>连接信息</h2>
 <h3>SSH</h3><div class="copy"><pre id="ssh">ssh -p {{$.Car.Host.SSHPort}} {{.Name}}@{{$.Car.Host.SSHHost}}</pre><button type="button" class="quiet" data-copy="ssh">复制</button></div>
 {{if .IPv6}}<h3>你的独立 IPv6</h3><div class="copy"><pre id="v6">{{.IPv6}}</pre><button type="button" class="quiet" data-copy="v6">复制</button></div>{{end}}
-<h3>可用端口</h3><p class="port">{{.PortFrom}}–{{.PortTo}}</p><p class="hint">你的程序只能监听这些端口，其他端口会被拒绝。</p>
+<h3>可用端口</h3><div class="copy"><pre id="port">{{.PortFrom}}–{{.PortTo}}</pre><button type="button" class="quiet" data-copy="port">复制</button></div><p class="hint">你的程序只能监听这些端口，其他端口会被拒绝。</p>
 {{if and $.Car.Online (not .Reason)}}<h2 class="gap">应用</h2><ul class="apps"><li><div><b>3x-ui</b><p>代理管理面板。装在你自己的账号里，约占 150 MB 磁盘，内存建议至少 96 MB{{if lt .Limits.MemMB 96}}，你现在是 {{.Limits.MemMB}} MB{{end}}。</p></div><a class="btn quiet" href="/tty/{{$.Car.ID}}/{{.Name}}?run=3xui" target="_blank" rel="noopener">安装或管理</a></li>
 <li><div><b>端口转发</b><p>用 realm 把你的端口转到别的机器，支持 TCP、UDP、多目标分摊和加密隧道。</p></div><a class="btn quiet" href="/tty/{{$.Car.ID}}/{{.Name}}?run=zf" target="_blank" rel="noopener">设置转发</a></li></ul>
 <p class="hint">也可以在 SSH 里输入 <code>3xui</code> 或 <code>zf</code>。</p>{{end}}</section>

@@ -1,6 +1,7 @@
 {{template "head" .}}{{template "cred" .}}
-{{if not .TOTP}}<p class="note tip">这个账号能管理所有车，建议<a href="/security">开启两步验证</a>。</p>{{end}}
-<div class="hero"><h1 class="ptitle">车辆 <span class="count">{{len .Cars}}</span></h1><button type="button" popovertarget="addcar">添加车辆</button></div>
+{{if not .TOTP}}<p class="note tip"><span>这个账号能管理所有车，建议<a href="/security">开启两步验证</a>。</span></p>{{end}}
+<div class="hero"><h1 class="ptitle">车辆 <span class="count">{{len .Cars}}</span></h1><div class="tools"><span class="livebadge" id="live-dot">实时</span><button type="button" popovertarget="addcar">添加车辆</button></div></div>
+<div id="live-fleet" data-live>{{if .Cars}}<dl class="kpis"><div class="kpi"><dt>在线车辆</dt><dd>{{.Fleet.Online}} <span>/ {{.Fleet.Total}} 台</span></dd></div><div class="kpi"><dt>车友总数</dt><dd>{{.Fleet.Users}} <span>人</span></dd></div><div class="kpi"><dt>内存池总占用</dt><dd>{{human .Fleet.PoolUsed}} <span>/ {{.Fleet.PoolMB}} MB</span></dd></div><div class="kpi"><dt>已售总内存</dt><dd>{{.Fleet.SumMem}} <span>MB</span></dd></div></dl>{{end}}</div>
 <div class="cars" id="live-cars" data-live>{{range .Cars}}<section class="card carcard{{if not .Online}} off{{end}}"><div class="hero"><h2><a href="/car/{{.ID}}">{{.Name}}</a></h2>{{template "state" .}}</div>
 {{if .Has}}{{$m := meter .PoolUsed (mib .Host.PoolMB)}}<h3>车友内存池{{with $m.Note}} <em class="{{$m.Level}}">{{.}}</em>{{end}}</h3><p class="big">{{human .PoolUsed}}<span> / {{.Host.PoolMB}} MB</span></p>{{template "bar" $m}}
 <dl class="list"><div><dt>车友</dt><dd>{{len .Users}} 人，已售 {{.SumMem}} MB</dd></div><div><dt>整机可用内存</dt><dd>{{.Host.MemAvailMB}} / {{.Host.MemTotalMB}} MB</dd></div><div><dt>可用磁盘</dt><dd>{{human (mib .Host.DiskFreeMB)}}</dd></div><div><dt>地址</dt><dd>{{.Host.SSHHost}}</dd></div></dl>
