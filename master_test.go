@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -701,4 +702,36 @@ func TestReason(t *testing.T) {
 	if s := reason(strings.Repeat("车", 100)); len(s) > 120 || !strings.HasPrefix("车车", s[:6]) {
 		t.Error(len(s))
 	}
+}
+
+func TestActionLogInjection(t *testing.T) {
+	r := newRig(t)
+	a := r.addCar("甲车", "alice")
+	ad := r.login(adminName, "adminpass123")
+	var b syncBuf
+	log.SetOutput(&b)
+	defer log.SetOutput(os.Stderr)
+	fake := "x\n伪造的一行"
+	ad.do("/action", url.Values{"op": {fake}, "car": {a.id}, "name": {fake}})
+	ad.do("/action", url.Values{"op": {"restart"}, "car": {fake}})
+	if s := b.String(); !strings.Contains(s, "操作 op=") || strings.Contains(s, "\n伪造") {
+		t.Error("表单内容可以伪造日志行:", s)
+	}
+}
+
+type syncBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }

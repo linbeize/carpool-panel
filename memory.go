@@ -278,18 +278,17 @@ func (h *Helper) addEvent(u *User, proc string, mb int, reason string) {
 	}
 }
 
-func (h *Helper) reap(u *User, reason string) bool {
+func (h *Helper) reap(u *User, reason string) error {
 	name, mb, id, err := killLargest(u, h.lastKill[u.Name])
 	if errors.Is(err, errStillExiting) {
-		return false
+		return err
 	}
 	log.Printf("内存清理 user=%s proc=%s mb=%d reason=%s err=%v", u.Name, name, mb, reason, err)
 	if err == nil {
 		h.lastKill[u.Name] = id
 		h.addEvent(u, name, mb, reason)
-		return true
 	}
-	return false
+	return err
 }
 
 type memWatch struct {
@@ -339,9 +338,12 @@ func (h *Helper) checkMemory(w *memWatch, now time.Time) {
 		if !ok {
 			w.userSince[u.Name] = now
 		} else if !reaped && now.Sub(since) >= userGrace {
-			if h.reap(u, "超出个人内存额度") {
+			switch err := h.reap(u, "超出个人内存额度"); {
+			case err == nil:
 				delete(w.userSince, u.Name)
 				reaped = true
+			case !errors.Is(err, errStillExiting): // 没有能结束的进程，过一个宽限期再试，免得刷日志
+				w.userSince[u.Name] = now
 			}
 		}
 	}

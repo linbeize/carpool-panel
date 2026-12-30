@@ -418,7 +418,7 @@ func (w *Web) action(rw http.ResponseWriter, r *http.Request, id string, s *sess
 		if p.Msg, err = w.selfAction(op, r, id, s); err != nil {
 			p = page{Err: err.Error()}
 		}
-		log.Printf("操作 op=%s by=%s from=%s err=%v", op, s.User, w.clientKey(r), err)
+		log.Printf("操作 op=%q by=%s from=%s err=%q", op, s.User, w.clientKey(r), fmt.Sprint(err))
 		w.setFlash(s, p)
 		http.Redirect(rw, r, "/security", http.StatusSeeOther)
 		return
@@ -443,7 +443,7 @@ func (w *Web) action(rw http.ResponseWriter, r *http.Request, id string, s *sess
 	default:
 		err = errNoRight
 	}
-	log.Printf("操作 op=%s by=%s car=%s target=%q from=%s err=%v", op, s.User, car, name, w.clientKey(r), err)
+	log.Printf("操作 op=%q by=%s car=%q target=%q from=%s err=%q", op, s.User, car, name, w.clientKey(r), fmt.Sprint(err)) // 表单内容带引号转义，防止换行伪造日志
 	if err != nil {
 		p = page{Err: err.Error()}
 	}

@@ -45,7 +45,9 @@
         const cur = new Date(y, m - 1, d);
         if (cur > now) base = cur;
       }
+      const day = base.getDate();
       base.setMonth(base.getMonth() + Number(ext.dataset.extend));
+      if (base.getDate() !== day) base.setDate(0); // 1 月 31 日加一个月是 2 月底，不是 3 月初
       const pad = (n) => String(n).padStart(2, '0');
       inp.value = `${base.getFullYear()}-${pad(base.getMonth() + 1)}-${pad(base.getDate())}`;
       return;

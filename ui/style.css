@@ -1,6 +1,6 @@
 :root{color-scheme:light dark;--bg:#edf1f3;--card:#fff;--ink:#14242c;--dim:#55676f;--line:#d6dfe3;--field:#8499a2;--track:#dfe7ea;--main:#0b6680;--hover:#084f63;--on:#fff;--ok:#1b7a4b;--warn:#8a5a00;--bad:#b3372b;--warnfill:#d08a12;--badfill:#c94435;--shade:#14242c52}
 @media(prefers-color-scheme:dark){:root{--bg:#0f191e;--card:#17242b;--ink:#e4edf0;--dim:#9bb0b9;--line:#2b3c45;--field:#5d7680;--track:#2a3b44;--main:#56b7d0;--hover:#7fcbe0;--on:#0b1d24;--ok:#6fcf9b;--warn:#e9b658;--bad:#f2948a;--warnfill:#dba03a;--badfill:#e36d60;--shade:#000a}}
-*{box-sizing:border-box}
+*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
 .wrap{max-width:1080px;margin:auto;padding:0 20px}main.wrap{padding-block:24px 64px}
 h1,h2,h3,p,dl,dd,ul{margin:0}h2{font-size:1.125rem;line-height:1.4}h3{font-size:.875rem;font-weight:600;color:var(--dim)}
