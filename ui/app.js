@@ -2,16 +2,16 @@
 (() => {
   const root = document.documentElement;
   const themeBtn = document.querySelector('[data-theme-toggle]');
-  const effectiveTheme = () => root.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+  const effectiveTheme = () => root.dataset.theme === 'dark' ? 'dark' : 'light';
   const syncThemeBtn = () => {
     if (!themeBtn) return;
     const dark = effectiveTheme() === 'dark';
     themeBtn.textContent = dark ? '☀' : '☾';
-    themeBtn.title = dark ? '切换到浅色模式' : '切换到深色模式';
+    themeBtn.title = dark ? '切换到亮色主题' : '切换到深色主题';
   };
   try {
     const saved = localStorage.getItem('carpool-theme');
-    if (saved === 'light' || saved === 'dark') root.dataset.theme = saved;
+    if (saved === 'dark') root.dataset.theme = 'dark';
   } catch {}
   syncThemeBtn();
   if (themeBtn) themeBtn.addEventListener('click', () => {
